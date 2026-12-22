@@ -1,0 +1,78 @@
+# openchair
+
+Online booking and a shared calendar for small salons. Clients book in four steps without an account, the team runs its day from the same data, and nobody gets booked twice.
+
+![The calendar of a day: four columns, one per team member, with appointments in their colours](docs/images/calendar.png)
+
+## Try it
+
+You need Docker.
+
+```bash
+git clone https://github.com/Kislovkyi/openchair.git
+cd openchair
+docker compose up
+```
+
+| | |
+| --- | --- |
+| Booking page | http://localhost:3000 |
+| Staff area | http://localhost:3000/admin with `owner@openchair.test` and the password `openchair-demo` |
+| Inbox | http://localhost:8025, where every email the app sends ends up |
+
+It starts with an invented salon, four people and two weeks of history. Book something as a client, take the code from the inbox, and watch it show up in the calendar.
+
+## What it does
+
+**For clients**
+- Combine services, pick a person or "anyone", see only times that really work
+- Confirm the email address once with a code, no password
+- Move or cancel through a link in the email, add the appointment to their own calendar
+- English and German
+
+**For the team**
+- Day view per person or as a list, on the phone as well as at the front desk
+- New appointments in a few taps, by phone, walk-in or message
+- Sick today? See who is affected, hand appointments over or cancel them with one message
+- Opening hours, breaks, holidays, services, prices from a future date
+- Three roles (owner, front desk, team member) and a log of who changed what
+
+<p>
+  <img src="docs/images/phone-booking.png" width="240" alt="Booking on a phone: choosing a service">
+  &nbsp;
+  <img src="docs/images/phone-staff.png" width="240" alt="The team's list of today's appointments on a phone">
+</p>
+
+## How it works
+
+Next.js, PostgreSQL, Drizzle and Better Auth. One web process, one worker, one database.
+
+- **Double bookings are impossible, not just unlikely.** An exclusion constraint in Postgres rejects overlapping appointments for the same person. If two clients tap the same slot at the same moment, one gets it and the other sees fresh times. There is [a test for exactly that](src/server/booking/service.test.ts).
+- **Emails cannot get lost or lie.** They are written to an outbox in the same transaction as the booking and sent by the worker. A short delay gives the team time to undo, and reminders go out once.
+- **The past stays true.** Appointments keep the name, price and duration from the day they were booked. Schedules have a start date, so next month's hours do not rewrite last month.
+- **Personal data has an end.** Clients without a visit for 36 months are anonymised. Export and erasure are one click each.
+- **Links instead of accounts.** The link to manage an appointment is signed, so it works without a login and cannot be guessed.
+
+More in [docs/architecture.md](docs/architecture.md).
+
+## Development
+
+```bash
+cp .env.example .env     # set BETTER_AUTH_SECRET and SEED_DEMO_PASSWORD
+npm install
+npm run db:up            # database and inbox in Docker
+npm run db:migrate
+npm run db:seed:demo
+npm run dev
+npm run worker           # in a second terminal, sends the emails
+```
+
+`npm test` runs the unit tests and the integration tests against a separate database.
+
+## Before you use it for a real salon
+
+Set your own `BETTER_AUTH_SECRET`, connect an SMTP server, put it behind HTTPS, and add the legal pages your country requires. The public holidays are the nationwide German ones.
+
+## Licence
+
+[MIT](LICENSE)
