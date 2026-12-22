@@ -1,0 +1,686 @@
+"use client";
+
+import { CalendarDays, ChevronLeft, ChevronRight, Columns3, List, MessageSquareText, Plus, Users } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { cn } from "@/components/ui/cn";
+import { StaffAvatar } from "@/components/ui/staff-avatar";
+import { addDays, localDateOf, localTimeOf, timeToMinutes } from "@/lib/time/local";
+import type { Board, BoardAppointment, WeekDay } from "@/server/admin/data";
+import { AppointmentSheet } from "./appointment-sheet";
+import { NewAppointmentSheet, type Catalog } from "./new-appointment";
+import { StatusBadge } from "./ui";
+
+/**
+ * The salon's day, built the way calendar apps work on phones:
+ * week strip (swipe for the next week) → who (everyone or one person) →
+ * the day as a list with free gaps, or as a timeline. Days switch instantly
+ * (data comes from /api/admin/board, neighbours are prefetched).
+ */
+
+export type CalendarView = "list" | "grid";
+export type CalendarPref = { view: CalendarView | null; staff: string | null };
+type Staff = Board["staff"][number];
+
+const PX_PER_MIN = 1.6; // 96 px per hour
+const PREF_COOKIE = "hc_cal";
+
+const STATUS_STYLE: Record<string, string> = {
+  requested: "outline-2 -outline-offset-2 outline-dashed outline-accent bg-panel",
+  confirmed: "",
+  arrived: "bg-sky-500/20",
+  in_service: "bg-violet-500/20",
+  completed: "opacity-75",
+  no_show: "bg-danger/15 opacity-80",
+};
+const ABSENCE: Record<string, string> = { sick: "Ill", vacation: "Holiday", block: "Blocked" };
+const ACTIVE = "bg-accent/20 text-accent-strong";
+
+function savePref(pref: CalendarPref) {
+  document.cookie = `${PREF_COOKIE}=${encodeURIComponent(JSON.stringify(pref))}; path=/admin; max-age=31536000; samesite=lax`;
+}
+
+export function DayCalendar({
+  board: initialBoard,
+  week: initialWeek,
+  catalog,
+  myStaffId,
+  canManageAll,
+  pref,
+}: {
+  board: Board;
+  week: WeekDay[];
+  catalog: Catalog;
+  myStaffId: string | null;
+  canManageAll: boolean;
+  pref: CalendarPref;
+}) {
+  const [board, setBoard] = useState(initialBoard);
+  const [week, setWeek] = useState(initialWeek);
+  const [date, setDate] = useState(initialBoard.date);
+  const [loading, setLoading] = useState(false);
+  const [now, setNow] = useState<number | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [draft, setDraft] = useState<{ staffId: string | null; time: string | null } | null>(null);
+
+  const saved = pref.staff && (pref.staff === "all" || initialBoard.staff.some((m) => m.id === pref.staff)) ? pref.staff : null;
+  // team members start with their own day, owner and front desk with everyone
+  const [staffFilter, setStaffFilter] = useState<string>(saved ?? (myStaffId && !canManageAll ? myStaffId : "all"));
+  const [view, setView] = useState<CalendarView | null>(pref.view);
+
+  const tz = board.timezone;
+  const cache = useRef(new Map<string, { board: Board; week: WeekDay[] }>());
+  const current = useRef(date);
+
+  const fetchDay = useCallback(async (d: string) => {
+    const res = await fetch(`/api/admin/board?d=${d}`, { cache: "no-store" });
+    if (!res.ok) throw new Error(String(res.status));
+    const data = (await res.json()) as { board: Board; week: WeekDay[] };
+    cache.current.set(d, data);
+    return data;
+  }, []);
+
+  const load = useCallback(
+    async (d: string) => {
+      setLoading(true);
+      try {
+        const data = await fetchDay(d);
+        if (current.current === d) {
+          setBoard(data.board);
+          setWeek(data.week);
+        }
+      } catch {
+        // offline or signed out: keep what is on screen
+      } finally {
+        if (current.current === d) setLoading(false);
+      }
+    },
+    [fetchDay],
+  );
+
+  const goTo = useCallback(
+    (d: string) => {
+      current.current = d;
+      setDate(d);
+      const hit = cache.current.get(d);
+      if (hit) {
+        setBoard(hit.board);
+        setWeek(hit.week);
+      }
+      window.history.replaceState(null, "", `/admin?d=${d}`);
+      void load(d);
+      // warm the neighbours so the next tap or swipe feels instant
+      for (const n of [addDays(d, -1), addDays(d, 1)]) if (!cache.current.has(n)) fetchDay(n).catch(() => {});
+    },
+    [fetchDay, load],
+  );
+
+  // live: re-fetch every 30 s while visible and on focus, tick the "now" line every minute
+  useEffect(() => {
+    const tick = () => setNow(Date.now());
+    tick();
+    const clock = setInterval(tick, 60_000);
+    const poll = setInterval(() => document.visibilityState === "visible" && load(current.current), 30_000);
+    const onFocus = () => load(current.current);
+    window.addEventListener("focus", onFocus);
+    return () => {
+      clearInterval(clock);
+      clearInterval(poll);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [load]);
+
+  const today = now ? localDateOf(new Date(now), tz) : null;
+  const minutesOf = useCallback((iso: string) => timeToMinutes(localTimeOf(new Date(iso), tz)), [tz]);
+
+  const ordered = useMemo(() => [...board.staff].sort((a, b) => (a.id === myStaffId ? -1 : b.id === myStaffId ? 1 : 0)), [board.staff, myStaffId]);
+  const columns = staffFilter === "all" ? ordered : ordered.filter((m) => m.id === staffFilter);
+  const visible = new Set(columns.map((m) => m.id));
+  const appointments = board.appointments.filter((a) => visible.has(a.staffId));
+  const count = appointments.filter((a) => a.status !== "no_show").length;
+  const single = staffFilter !== "all" ? (columns[0] ?? null) : null;
+  const dayCount = (id: string) => board.appointments.filter((a) => a.staffId === id && a.status !== "no_show").length;
+  // a day that is not loaded yet must never show the previous day's appointments
+  const stale = board.date !== date;
+
+  const choose = (next: Partial<CalendarPref>) => {
+    const p: CalendarPref = { view, staff: staffFilter, ...next };
+    if (next.staff !== undefined) setStaffFilter(next.staff ?? "all");
+    if (next.view !== undefined) setView(next.view);
+    savePref(p);
+  };
+  const newDraft = () => setDraft({ staffId: single?.id ?? null, time: null });
+
+  const noon = new Date(`${date}T12:00:00Z`);
+  const dayTitle = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(noon);
+  const monthTitle = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "UTC" }).format(noon);
+
+  return (
+    <div className="flex min-h-[calc(100dvh-4.5rem-env(safe-area-inset-bottom))] flex-col lg:h-dvh lg:min-h-0">
+      {/* ── Header: month, week strip, who ─────────────────────────── */}
+      <div className="sticky top-0 z-30 border-b border-fg/[0.07] bg-page/95 pt-[env(safe-area-inset-top)] backdrop-blur-xl">
+        <div className="flex items-center gap-2 px-4 pt-3 sm:px-6">
+          <label className="relative -ml-2 flex min-w-0 cursor-pointer items-center gap-2 rounded-xl px-2 py-1.5 hover:bg-fg/[0.04]">
+            <CalendarDays className="size-4 shrink-0 text-accent" aria-hidden />
+            <span className="truncate font-display text-xl capitalize">{monthTitle}</span>
+            <input
+              type="date"
+              value={date}
+              onChange={(e) => e.target.value && goTo(e.target.value)}
+              className="absolute inset-0 cursor-pointer opacity-0"
+              aria-label="Choose a date"
+            />
+          </label>
+          <div className="ml-auto flex items-center gap-2">
+            {today && date !== today && (
+              <button type="button" onClick={() => goTo(today)} className="btn btn-ghost h-9 min-h-0 px-3.5 text-sm">
+                Today
+              </button>
+            )}
+            <div className="flex rounded-full border border-fg/10 p-0.5" role="group" aria-label="View">
+              {/* without a saved choice: list on phones, timeline on desktop */}
+              <button
+                type="button"
+                onClick={() => choose({ view: "list" })}
+                aria-label="List"
+                title="List"
+                className={cn("flex size-8 items-center justify-center rounded-full text-fg-muted", view === "list" && ACTIVE, view === null && "max-lg:bg-accent/20 max-lg:text-accent-strong")}
+              >
+                <List className="size-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => choose({ view: "grid" })}
+                aria-label="Timeline"
+                title="Timeline"
+                className={cn("flex size-8 items-center justify-center rounded-full text-fg-muted", view === "grid" && ACTIVE, view === null && "lg:bg-accent/20 lg:text-accent-strong")}
+              >
+                <Columns3 className="size-4" />
+              </button>
+            </div>
+            <button type="button" onClick={newDraft} className="btn btn-primary hidden h-10 min-h-0 px-4 text-sm lg:inline-flex">
+              <Plus className="size-4" /> Appointment
+            </button>
+          </div>
+        </div>
+
+        <WeekStrip week={week} date={date} today={today} staffFilter={staffFilter} onPick={goTo} />
+
+        {/* loading: a thin bar instead of a spinner that pushes the header around */}
+        <div aria-hidden className={cn("pointer-events-none absolute inset-x-0 bottom-0 h-0.5 overflow-hidden transition-opacity", loading ? "opacity-100" : "opacity-0")}>
+          <div className="h-full w-1/3 animate-[loading-bar_1.1s_ease-in-out_infinite] bg-accent" />
+        </div>
+        <div className="no-scrollbar flex gap-2 overflow-x-auto px-4 pt-1 pb-3 sm:px-6" role="radiogroup" aria-label="Who">
+          <Chip active={staffFilter === "all"} onClick={() => choose({ staff: "all" })} count={board.appointments.filter((a) => a.status !== "no_show").length}>
+            <span className="flex size-7 items-center justify-center rounded-full bg-fg/[0.06]">
+              <Users className="size-3.5" aria-hidden />
+            </span>
+            Everyone
+          </Chip>
+          {ordered.map((m) => (
+            <Chip key={m.id} active={staffFilter === m.id} onClick={() => choose({ staff: m.id })} count={dayCount(m.id)} muted={m.windows.length === 0}>
+              <StaffAvatar name={m.name} photoUrl={m.photoUrl} color={m.color} size={28} />
+              {m.id === myStaffId ? "Me" : m.name}
+            </Chip>
+          ))}
+        </div>
+      </div>
+
+      {/* ── Day ──────────────────────────────────────────────────────── */}
+      <div className="flex items-baseline justify-between gap-3 px-4 pt-4 pb-2 sm:px-6">
+        <h1 className="font-display text-2xl capitalize">{dayTitle}</h1>
+        <p className="shrink-0 text-sm text-fg-faint">
+          {stale ? "…" : board.closed ? `Closed${board.closedLabel ? ` · ${board.closedLabel.en}` : ""}` : `${count} ${count === 1 ? "appointment" : "appointments"}`}
+        </p>
+      </div>
+
+      {stale && (
+        <div className="flex flex-col gap-2 px-4 sm:px-6" aria-busy="true">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="h-[4.5rem] animate-pulse rounded-2xl bg-fg/[0.04]" />
+          ))}
+        </div>
+      )}
+
+      <div className={cn("flex-1", (stale || view === "grid") && "hidden", view === null && "lg:hidden")}>
+        <Agenda
+          board={board}
+          columns={columns}
+          appointments={appointments}
+          single={single}
+          isToday={today === date}
+          isPast={today !== null && date < today}
+          now={now}
+          minutesOf={minutesOf}
+          onOpen={setOpenId}
+          onGap={(staffId, time) => setDraft({ staffId, time })}
+          onNew={newDraft}
+        />
+      </div>
+      <div className={cn("min-h-0 flex-1", (stale || view === "list") && "hidden", view === null && "max-lg:hidden")}>
+        <Timeline board={board} columns={columns} now={now} isToday={today === date} minutesOf={minutesOf} onOpen={setOpenId} onSlot={(staffId, time) => setDraft({ staffId, time })} />
+      </div>
+
+      {/* thumb-zone "new appointment" */}
+      <button
+        type="button"
+        onClick={newDraft}
+        className="btn btn-primary fixed right-4 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-30 size-14 rounded-full px-0 shadow-lg lg:hidden"
+        aria-label="New appointment"
+      >
+        <Plus className="size-6" />
+      </button>
+
+      <AppointmentSheet id={openId} onClose={() => setOpenId(null)} catalog={catalog} onChanged={() => load(current.current)} />
+      <NewAppointmentSheet
+        open={draft !== null}
+        onClose={() => setDraft(null)}
+        catalog={catalog}
+        date={date}
+        initialStaffId={draft?.staffId ?? null}
+        initialTime={draft?.time ?? null}
+        tz={tz}
+        onCreated={() => load(current.current)}
+      />
+    </div>
+  );
+}
+
+function Chip({ active, onClick, count, muted, children }: { active: boolean; onClick: () => void; count: number; muted?: boolean; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={active}
+      onClick={onClick}
+      className={cn(
+        "flex h-10 shrink-0 items-center gap-2 rounded-full border py-1 pr-3 pl-1 text-sm font-semibold transition-colors",
+        active ? "border-accent/70 bg-accent/15 text-fg" : "border-fg/10 text-fg-muted hover:text-fg",
+        muted && !active && "opacity-60",
+      )}
+    >
+      {children}
+      <span className={cn("min-w-5 rounded-full px-1.5 text-center text-xs tabular-nums", active ? "bg-accent/25 text-accent-strong" : "bg-fg/[0.06]")}>{count}</span>
+    </button>
+  );
+}
+
+function WeekStrip({ week, date, today, staffFilter, onPick }: { week: WeekDay[]; date: string; today: string | null; staffFilter: string; onPick: (d: string) => void }) {
+  const touch = useRef<{ x: number; y: number } | null>(null);
+  const shift = (days: number) => onPick(addDays(date, days));
+  const fmt = new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: "UTC" });
+  return (
+    <div
+      className="flex items-center gap-1 px-2 py-2 sm:px-4"
+      onTouchStart={(e) => (touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY })}
+      onTouchEnd={(e) => {
+        const start = touch.current;
+        touch.current = null;
+        if (!start) return;
+        const dx = e.changedTouches[0].clientX - start.x;
+        const dy = e.changedTouches[0].clientY - start.y;
+        if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) shift(dx < 0 ? 7 : -7);
+      }}
+    >
+      <button type="button" onClick={() => shift(-7)} className="flex size-9 shrink-0 items-center justify-center rounded-full text-fg-faint hover:bg-fg/[0.05]" aria-label="Previous week">
+        <ChevronLeft className="size-4" />
+      </button>
+      <div className="grid flex-1 grid-cols-7 gap-1">
+        {week.map((d) => {
+          const n = staffFilter === "all" ? d.total : (d.byStaff[staffFilter] ?? 0);
+          const selected = d.date === date;
+          const isToday = d.date === today;
+          return (
+            <button
+              key={d.date}
+              type="button"
+              onClick={() => onPick(d.date)}
+              aria-pressed={selected}
+              aria-label={`${d.date}${d.closed ? ", closed" : `, ${n} appointments`}`}
+              className={cn(
+                "flex flex-col items-center gap-0.5 rounded-2xl py-1.5 transition-colors",
+                selected ? "bg-accent text-on-accent" : "hover:bg-fg/[0.05]",
+                d.closed && !selected && "opacity-40",
+              )}
+            >
+              <span className={cn("text-[0.65rem] font-semibold", selected ? "text-on-accent/75" : "text-fg-faint")}>
+                {fmt.format(new Date(`${d.date}T12:00:00Z`)).replace(".", "")}
+              </span>
+              <span className={cn("flex size-7 items-center justify-center rounded-full text-base font-semibold tabular-nums", isToday && !selected && "text-accent-strong ring-1 ring-accent")}>
+                {Number(d.date.slice(8))}
+              </span>
+              <span className={cn("h-3 text-[0.65rem] leading-3 tabular-nums", selected ? "text-on-accent/75" : "text-fg-faint")}>{d.closed ? "–" : n || ""}</span>
+            </button>
+          );
+        })}
+      </div>
+      <button type="button" onClick={() => shift(7)} className="flex size-9 shrink-0 items-center justify-center rounded-full text-fg-faint hover:bg-fg/[0.05]" aria-label="Next week">
+        <ChevronRight className="size-4" />
+      </button>
+    </div>
+  );
+}
+
+type AgendaRow =
+  | { kind: "appt"; at: number; a: BoardAppointment }
+  | { kind: "gap"; at: number; end: number; staffId: string }
+  | { kind: "now"; at: number };
+
+function Agenda({
+  board,
+  columns,
+  appointments,
+  single,
+  isToday,
+  isPast,
+  now,
+  minutesOf,
+  onOpen,
+  onGap,
+  onNew,
+}: {
+  board: Board;
+  columns: Staff[];
+  appointments: BoardAppointment[];
+  single: Staff | null;
+  isToday: boolean;
+  isPast: boolean;
+  now: number | null;
+  minutesOf: (iso: string) => number;
+  onOpen: (id: string) => void;
+  onGap: (staffId: string, time: string) => void;
+  onNew: () => void;
+}) {
+  const nowMin = now && isToday ? minutesOf(new Date(now).toISOString()) : null;
+  const staffById = new Map(board.staff.map((m) => [m.id, m]));
+
+  const rows: AgendaRow[] = appointments.map((a) => ({ kind: "appt", at: minutesOf(a.startsAt), a }));
+  // free gaps of the selected person (today from now on, future days whole) – tap to book
+  if (single && !isPast) {
+    const busy = appointments.map((a) => [minutesOf(a.startsAt), minutesOf(a.endsAt)] as const).sort((x, y) => x[0] - y[0]);
+    for (const w of single.windows) {
+      let cursor = Math.max(minutesOf(w.start), nowMin !== null ? Math.ceil(nowMin / 15) * 15 : 0);
+      const end = minutesOf(w.end) || 24 * 60;
+      for (const [s, e] of busy) {
+        if (e <= cursor || s >= end) continue;
+        if (s - cursor >= 15) rows.push({ kind: "gap", at: cursor, end: s, staffId: single.id });
+        cursor = Math.max(cursor, e);
+      }
+      if (end - cursor >= 15) rows.push({ kind: "gap", at: cursor, end, staffId: single.id });
+    }
+  }
+  if (nowMin !== null) rows.push({ kind: "now", at: nowMin });
+  rows.sort((x, y) => x.at - y.at || (x.kind === "now" ? -1 : y.kind === "now" ? 1 : 0));
+
+  const absences = columns.flatMap((m) => m.absences.map((a) => ({ ...a, staff: m })));
+  const hasContent = rows.some((r) => r.kind !== "now");
+
+  return (
+    <div className="flex flex-col gap-2 px-4 pb-28 sm:px-6 lg:pb-8">
+      {absences.map((a) => (
+        <div key={a.id} className="flex items-center gap-3 rounded-2xl border border-danger/25 bg-danger/[0.07] px-4 py-3 text-sm">
+          <StaffAvatar name={a.staff.name} photoUrl={a.staff.photoUrl} color={a.staff.color} size={28} />
+          <span className="font-semibold">{a.staff.name}</span>
+          <span className="text-danger">{ABSENCE[a.kind] ?? "Away"}</span>
+          <span className="ml-auto text-xs text-fg-faint tabular-nums">
+            {minutesOf(a.start) === 0 && minutesOf(a.end) === 0 ? "all day" : `${hhmm(minutesOf(a.start), "start")}–${hhmm(minutesOf(a.end), "end")}`}
+          </span>
+        </div>
+      ))}
+
+      {!hasContent && (
+        <div className="mt-6 flex flex-col items-center gap-4 rounded-3xl border border-dashed border-fg/10 px-6 py-12 text-center">
+          <p className="text-fg-muted">
+            {board.closed ? "The salon is closed on this day." : single && single.windows.length === 0 ? `${single.name} is not working on this day.` : "No appointments on this day."}
+          </p>
+          {!board.closed && !isPast && (
+            <button type="button" onClick={onNew} className="btn btn-ghost h-11 text-sm">
+              <Plus className="size-4" /> Add appointment
+            </button>
+          )}
+        </div>
+      )}
+
+      {rows.map((r) => {
+        if (r.kind === "now") {
+          return (
+            <div key="now" className="flex items-center gap-2 py-1 text-xs font-semibold text-danger" aria-label="Now">
+              <span className="size-2 rounded-full bg-danger" />
+              {hhmm(r.at, "start")}
+              <span className="h-px flex-1 bg-danger/60" />
+            </div>
+          );
+        }
+        if (r.kind === "gap") {
+          return (
+            <button
+              key={`gap-${r.at}`}
+              type="button"
+              onClick={() => onGap(r.staffId, hhmm(r.at, "start"))}
+              className="flex items-center gap-3 rounded-2xl border border-dashed border-fg/10 px-4 py-2.5 text-left text-sm text-fg-faint transition-colors hover:border-accent/40 hover:text-fg"
+            >
+              <span className="w-12 shrink-0 tabular-nums">{hhmm(r.at, "start")}</span>
+              <span>
+                Free until {hhmm(r.end, "end")} · {duration(r.end - r.at)}
+              </span>
+              <Plus className="ml-auto size-4 text-accent" aria-hidden />
+            </button>
+          );
+        }
+        const a = r.a;
+        const m = staffById.get(a.staffId);
+        const start = minutesOf(a.startsAt);
+        const end = minutesOf(a.endsAt);
+        const done = a.status === "completed" || a.status === "no_show";
+        return (
+          <button
+            key={a.id}
+            type="button"
+            data-appt
+            onClick={() => onOpen(a.id)}
+            className={cn(
+              "flex items-stretch gap-3 rounded-2xl border border-fg/[0.08] bg-panel/80 p-3 pr-4 text-left transition-colors hover:border-fg/20 active:scale-[0.99]",
+              a.status === "requested" && "border-dashed border-accent/60 bg-accent/[0.07]",
+              done && "opacity-60",
+            )}
+          >
+            <span className="flex w-12 shrink-0 flex-col pt-0.5 tabular-nums">
+              <span className="font-semibold">{hhmm(start, "start")}</span>
+              <span className="text-xs text-fg-faint">{hhmm(end, "end")}</span>
+            </span>
+            <span className="w-1 shrink-0 rounded-full" style={{ background: m?.color ?? "#888" }} aria-hidden />
+            <span className="min-w-0 flex-1">
+              <span className="flex items-center gap-2">
+                <span className="truncate font-semibold">
+                  {a.clientName}
+                  {a.guestName ? ` (${a.guestName})` : ""}
+                </span>
+                {(a.customerNote || a.internalNote) && <MessageSquareText className="size-3.5 shrink-0 text-accent" aria-label="Note" />}
+              </span>
+              <span className="mt-0.5 block max-w-full truncate text-sm text-fg-muted">
+                {a.services.join(" + ")} · {duration(end - start)}
+              </span>
+              {!single && m && (
+                <span className="mt-1.5 flex items-center gap-1.5 text-xs text-fg-faint">
+                  <StaffAvatar name={m.name} photoUrl={m.photoUrl} color={m.color} size={18} />
+                  {m.name}
+                </span>
+              )}
+            </span>
+            {a.status !== "confirmed" && <StatusBadge status={a.status} className="self-start" />}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function Timeline({
+  board,
+  columns,
+  now,
+  isToday,
+  minutesOf,
+  onOpen,
+  onSlot,
+}: {
+  board: Board;
+  columns: Staff[];
+  now: number | null;
+  isToday: boolean;
+  minutesOf: (iso: string) => number;
+  onOpen: (id: string) => void;
+  onSlot: (staffId: string, time: string) => void;
+}) {
+  const tz = board.timezone;
+  const startMin = timeToMinutes(board.gridFrom);
+  const endMin = timeToMinutes(board.gridTo === "24:00" ? "23:59" : board.gridTo);
+  const height = (endMin - startMin) * PX_PER_MIN;
+  const top = (iso: string) => (minutesOf(iso) - startMin) * PX_PER_MIN;
+  const hours = Array.from({ length: Math.ceil((endMin - startMin) / 60) + 1 }, (_, i) => startMin + i * 60).filter((m) => m <= endMin);
+  const nowMin = now && isToday ? minutesOf(new Date(now).toISOString()) : null;
+  const scroller = useRef<HTMLDivElement>(null);
+  const firstStart = board.appointments[0] ? minutesOf(board.appointments[0].startsAt) : null;
+  const focus = nowMin ?? firstStart;
+
+  // open at the current time (or the first appointment), not at the top of the day – once per day
+  const scrolledFor = useRef<string | null>(null);
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el || scrolledFor.current === board.date || focus === null) return;
+    scrolledFor.current = board.date;
+    el.scrollTop = Math.max(0, (focus - startMin - 45) * PX_PER_MIN);
+  }, [board.date, focus, startMin]);
+
+  const clickColumn = (staffId: string, e: React.MouseEvent<HTMLDivElement>) => {
+    if (e.target !== e.currentTarget) return;
+    const minutes = Math.floor((startMin + e.nativeEvent.offsetY / PX_PER_MIN) / 15) * 15;
+    onSlot(staffId, hhmm(minutes, "start"));
+  };
+
+  return (
+    <div ref={scroller} className="h-[calc(100dvh-17.5rem-env(safe-area-inset-bottom))] overflow-auto overscroll-contain lg:h-full">
+      <div className="relative flex w-max min-w-full">
+        <div className="sticky left-0 z-20 w-14 shrink-0 border-r border-fg/[0.07] bg-page">
+          <div className="sticky top-0 z-10 h-12 border-b border-fg/[0.07] bg-page" />
+          <div className="relative" style={{ height }}>
+            {hours.map((m) => (
+              <span key={m} className={cn("absolute right-2 text-[0.7rem] text-fg-faint tabular-nums", m === startMin ? "mt-1" : "-translate-y-1/2")} style={{ top: (m - startMin) * PX_PER_MIN }}>
+                {hhmm(m, "start")}
+              </span>
+            ))}
+          </div>
+        </div>
+
+        {columns.map((m) => (
+          <div key={m.id} className={cn("border-r border-fg/[0.07]", columns.length === 1 ? "flex-1" : "flex-[1_0_11.5rem] sm:flex-[1_0_13rem]")}>
+            <div className="sticky top-0 z-10 flex h-12 items-center gap-2 border-b border-fg/[0.07] bg-page/95 px-3 backdrop-blur">
+              <StaffAvatar name={m.name} photoUrl={m.photoUrl} color={m.color} size={26} />
+              <span className="truncate text-sm font-semibold">{m.name}</span>
+            </div>
+            <div
+              className="relative cursor-copy"
+              style={{
+                height,
+                backgroundImage: `repeating-linear-gradient(to bottom, rgba(16,38,46,0.11) 0 1px, transparent 1px ${60 * PX_PER_MIN}px), repeating-linear-gradient(to bottom, rgba(16,38,46,0.045) 0 1px, transparent 1px ${15 * PX_PER_MIN}px)`,
+              }}
+              onClick={(e) => clickColumn(m.id, e)}
+            >
+              <OffHours windows={m.windows} startMin={startMin} endMin={endMin} toMin={minutesOf} />
+              {m.absences.map((a) => (
+                <div
+                  key={a.id}
+                  className="pointer-events-none absolute inset-x-1 flex items-start justify-center rounded-lg border border-danger/30 bg-danger/10 pt-2 text-xs font-semibold text-danger"
+                  style={{ top: Math.max(0, top(a.start)), height: Math.max(24, Math.min(height, top(a.end)) - Math.max(0, top(a.start))) }}
+                >
+                  {ABSENCE[a.kind] ?? "Away"}
+                </div>
+              ))}
+              {board.appointments
+                .filter((a) => a.staffId === m.id)
+                .map((a) => (
+                  <AppointmentBlock key={a.id} a={a} top={top(a.startsAt)} height={(minutesOf(a.endsAt) - minutesOf(a.startsAt)) * PX_PER_MIN} color={m.color} onOpen={() => onOpen(a.id)} tz={tz} />
+                ))}
+            </div>
+          </div>
+        ))}
+
+        {nowMin !== null && nowMin >= startMin && nowMin <= endMin && (
+          <div className="pointer-events-none absolute right-0 left-14 z-10 h-0.5 bg-danger" style={{ top: 48 + (nowMin - startMin) * PX_PER_MIN }} />
+        )}
+      </div>
+    </div>
+  );
+}
+
+function OffHours({ windows, startMin, endMin, toMin }: { windows: { start: string; end: string }[]; startMin: number; endMin: number; toMin: (iso: string) => number }) {
+  const segments: { from: number; to: number }[] = [];
+  let cursor = startMin;
+  for (const w of [...windows].sort((a, b) => toMin(a.start) - toMin(b.start))) {
+    const s = toMin(w.start);
+    if (s > cursor) segments.push({ from: cursor, to: s });
+    cursor = Math.max(cursor, toMin(w.end));
+  }
+  if (cursor < endMin) segments.push({ from: cursor, to: endMin });
+  return (
+    <>
+      {segments.map((seg) => (
+        <div
+          key={seg.from}
+          aria-hidden
+          className="pointer-events-none absolute inset-x-0"
+          style={{
+            top: (seg.from - startMin) * PX_PER_MIN,
+            height: (seg.to - seg.from) * PX_PER_MIN,
+            backgroundImage: "repeating-linear-gradient(135deg, rgba(16,38,46,0.05) 0 6px, transparent 6px 12px)",
+            backgroundColor: "rgba(16,38,46,0.035)",
+          }}
+        />
+      ))}
+    </>
+  );
+}
+
+function AppointmentBlock({ a, top, height, color, onOpen, tz }: { a: BoardAppointment; top: number; height: number; color: string; onOpen: () => void; tz: string }) {
+  const compact = height < 52;
+  return (
+    <button
+      type="button"
+      data-appt
+      onClick={onOpen}
+      className={cn(
+        "absolute inset-x-1 overflow-hidden rounded-lg px-2.5 text-left transition-shadow hover:z-10 hover:shadow-md",
+        STATUS_STYLE[a.status],
+        compact ? "flex items-center gap-2 py-0.5" : "flex flex-col items-start justify-start py-1.5",
+      )}
+      style={{
+        top,
+        height: Math.max(height, 22),
+        borderLeft: `4px solid ${color}`,
+        ...((a.status === "confirmed" || a.status === "completed") && { background: `color-mix(in oklab, ${color} 18%, white)` }),
+      }}
+    >
+      <span className={cn("block max-w-full truncate text-[0.72rem] text-fg-muted tabular-nums", compact && "shrink-0")}>
+        {localTimeOf(new Date(a.startsAt), tz)}–{localTimeOf(new Date(a.endsAt), tz)}
+      </span>
+      <span className="block max-w-full truncate text-sm leading-tight font-semibold">
+        {a.status === "requested" && "? "}
+        {a.clientName}
+        {a.guestName ? ` (${a.guestName})` : ""}
+      </span>
+      {!compact && <span className="block max-w-full truncate text-xs text-fg-muted">{a.services.join(" + ")}</span>}
+    </button>
+  );
+}
+
+/** Minutes since midnight → "HH:MM" ("end" shows 24:00 instead of 00:00). */
+function hhmm(minutes: number, edge: "start" | "end") {
+  const m = edge === "end" && minutes === 0 ? 24 * 60 : minutes;
+  return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+}
+
+function duration(min: number) {
+  if (min < 60) return `${min} min`;
+  const h = Math.floor(min / 60);
+  const r = min % 60;
+  return r ? `${h} h ${r} min` : `${h} h`;
+}
