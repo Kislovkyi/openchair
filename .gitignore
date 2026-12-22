@@ -1,0 +1,12 @@
+node_modules/
+.next/
+next-env.d.ts
+*.tsbuildinfo
+coverage/
+.DS_Store
+
+.env*
+!.env.example
+
+# uploaded staff photos
+storage/
