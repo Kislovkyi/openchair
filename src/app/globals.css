@@ -1,0 +1,221 @@
+@import "tailwindcss";
+
+/*
+ * openchair design tokens.
+ * The accent is the blue of the disinfectant jar with the combs in it, the one
+ * colour nearly every salon has on the counter. Everything else stays neutral,
+ * so the colours of the team are what stands out in the calendar.
+ */
+@theme {
+  --color-page: #edf3f5;
+  --color-panel: #ffffff;
+  --color-well: #dfe9ec;
+  --color-line: #d3e0e4;
+
+  --color-fg: #10262e;
+  --color-fg-muted: #48616a;
+  --color-fg-faint: #627982;
+
+  --color-accent: #0a7ea4;
+  --color-accent-strong: #075a76;
+  --color-on-accent: #ffffff;
+  --color-jar: #0b3a47;
+  --color-scrim: #06222b;
+
+  --color-success: #1d7a4d;
+  --color-danger: #b93424;
+
+  --font-sans: var(--font-instrument), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-bricolage), ui-sans-serif, system-ui, sans-serif;
+}
+
+:root {
+  color-scheme: light;
+  --header-h: 4.25rem;
+}
+
+/* Nothing may widen the page sideways: on iOS that makes the whole layout
+   drift left and right under the thumb. clip (not hidden) keeps
+   position: sticky working. */
+html,
+body {
+  overflow-x: clip;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  background: var(--color-page);
+  color: var(--color-fg);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+@layer components {
+  .container-site {
+    width: 100%;
+    max-width: 72rem;
+    margin-inline: auto;
+    padding-inline: clamp(1.25rem, 4vw, 2.5rem);
+  }
+
+  /* Swipe rail that bleeds to the edge of the container on phones. */
+  .rail {
+    display: flex;
+    gap: 0.5rem;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    padding-bottom: 0.25rem;
+    scrollbar-width: none;
+    overscroll-behavior-x: contain;
+  }
+  .rail::-webkit-scrollbar {
+    display: none;
+  }
+  .rail > * {
+    scroll-snap-align: start;
+    flex-shrink: 0;
+  }
+
+  .heading-lg {
+    font-family: var(--font-display);
+    font-weight: 650;
+    font-size: clamp(2.1rem, 4.4vw, 3.25rem);
+    line-height: 1.05;
+    letter-spacing: -0.025em;
+  }
+  .heading-md {
+    font-family: var(--font-display);
+    font-weight: 620;
+    font-size: clamp(1.4rem, 2.2vw, 1.7rem);
+    line-height: 1.2;
+    letter-spacing: -0.015em;
+  }
+  .font-display {
+    font-weight: 620;
+    letter-spacing: -0.015em;
+  }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 2.75rem;
+    padding: 0 1.25rem;
+    border-radius: 0.625rem;
+    font-weight: 600;
+    font-size: 0.95rem;
+    transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+    cursor: pointer;
+  }
+  .btn-primary {
+    color: var(--color-on-accent);
+    background: var(--color-accent);
+  }
+  .btn-primary:hover {
+    background: var(--color-accent-strong);
+  }
+  .btn-ghost {
+    color: var(--color-fg);
+    border: 1px solid var(--color-line);
+    background: var(--color-panel);
+  }
+  .btn-ghost:hover {
+    border-color: var(--color-accent);
+    color: var(--color-accent-strong);
+  }
+
+  .card {
+    background: var(--color-panel);
+    border: 1px solid var(--color-line);
+    border-radius: 0.875rem;
+  }
+
+  .input {
+    width: 100%;
+    min-height: 3rem;
+    padding: 0 0.875rem;
+    border-radius: 0.625rem;
+    border: 1px solid #b4c6cc;
+    background: var(--color-panel);
+    color: var(--color-fg);
+    font-size: 1rem; /* 16px or more: no iOS zoom on focus */
+    transition: border-color 140ms ease, box-shadow 140ms ease;
+  }
+  .input::placeholder {
+    color: var(--color-fg-faint);
+  }
+  .input:focus {
+    outline: none;
+    border-color: var(--color-accent);
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-accent) 22%, transparent);
+  }
+
+  .checkbox {
+    appearance: none;
+    flex-shrink: 0;
+    width: 1.375rem;
+    height: 1.375rem;
+    margin-top: 0.1rem;
+    border-radius: 0.35rem;
+    border: 1px solid #8fa7af;
+    background: var(--color-panel);
+    display: grid;
+    place-content: center;
+    cursor: pointer;
+  }
+  .checkbox:checked {
+    background: var(--color-accent);
+    border-color: var(--color-accent);
+  }
+  .checkbox:checked::after {
+    content: "";
+    width: 0.4rem;
+    height: 0.75rem;
+    border: solid var(--color-on-accent);
+    border-width: 0 2.5px 2.5px 0;
+    transform: rotate(45deg) translate(-1px, -1px);
+  }
+
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* Bottom bar with the next step on phones. */
+.float-bar {
+  background: var(--color-panel);
+  border-top: 1px solid var(--color-line);
+  padding: 0.75rem 1rem max(0.85rem, env(safe-area-inset-bottom));
+}
+
+@keyframes loading-bar {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(300%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
