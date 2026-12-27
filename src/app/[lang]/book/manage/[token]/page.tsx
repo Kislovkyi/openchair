@@ -5,11 +5,8 @@ import { Suspense } from "react";
 import { ManageAppointment } from "@/components/booking/manage-appointment";
 import { localizedPath } from "@/lib/i18n";
 import { getBookingDictionary } from "@/lib/i18n/booking";
-import { isLocale, t as tr, type Locale } from "@/lib/i18n/locales";
-import { db } from "@/server/db/client";
-import { getAppointmentForClient } from "@/server/booking/service";
-import { verifyManageToken } from "@/server/booking/tokens";
-import { getSalon } from "@/server/salon/data";
+import { isLocale, type Locale } from "@/lib/i18n/locales";
+import { manageProps } from "@/server/booking/manage-props";
 
 export const metadata: Metadata = { robots: { index: false, follow: false } };
 
@@ -35,9 +32,8 @@ async function Content({ params }: { params: Promise<{ lang: string; token: stri
   if (!isLocale(lang)) notFound();
   const locale: Locale = lang;
   const t = getBookingDictionary(locale);
-  const id = verifyManageToken(token);
-  const data = id ? await getAppointmentForClient(db, id).catch(() => null) : null;
-  if (!data) {
+  const props = await manageProps(token, locale);
+  if (!props) {
     return (
       <div className="card p-8 text-center">
         <p className="text-lg">{t.manage.invalid}</p>
@@ -47,25 +43,5 @@ async function Content({ params }: { params: Promise<{ lang: string; token: stri
       </div>
     );
   }
-  const { settings } = await getSalon();
-  const { appointment, staff, items } = data;
-  return (
-    <ManageAppointment
-      locale={locale}
-      token={token}
-      phone={settings.phone}
-      freeCancellationHours={settings.freeCancellationHours}
-      appointment={{
-        id: appointment.id,
-        reference: appointment.reference,
-        status: appointment.status,
-        startsAt: appointment.startsAt.toISOString(),
-        staffId: appointment.staffId,
-        staffRequested: appointment.staffRequested,
-        staffName: staff.displayName,
-        services: items.map((i) => tr(i.name, locale)),
-        serviceIds: items.map((i) => i.serviceId),
-      }}
-    />
-  );
+  return <ManageAppointment {...props} />;
 }

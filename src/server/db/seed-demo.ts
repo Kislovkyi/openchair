@@ -49,7 +49,13 @@ function rng(seed: number) {
 
 export async function seedDemoBookings(
   db: Database,
-  { services, staff, now = new Date(), timezone = "Europe/Berlin" }: { services: Service[]; staff: Staff[]; now?: Date; timezone?: string },
+  {
+    services,
+    staff,
+    now = new Date(),
+    timezone = "Europe/Berlin",
+    days = [-14, 10],
+  }: { services: Service[]; staff: Staff[]; now?: Date; timezone?: string; days?: [from: number, to: number] },
 ) {
   const random = rng(20261206);
   const pick = <T,>(list: readonly T[]) => list[Math.floor(random() * list.length)];
@@ -63,7 +69,7 @@ export async function seedDemoBookings(
   const today = localDateOf(now, timezone);
   let created = 0;
 
-  for (let offset = -14; offset <= 10; offset++) {
+  for (let offset = days[0]; offset <= days[1]; offset++) {
     const date = addDays(today, offset);
     if (isoWeekday(date) === 7) continue; // closed on Sundays
     // Pretend every day up to today is still ahead, so the engine offers its slots like it would have back then.

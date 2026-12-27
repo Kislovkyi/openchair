@@ -7,6 +7,7 @@ import { alternatesFor } from "@/lib/i18n";
 import { getBookingDictionary } from "@/lib/i18n/booking";
 import { isLocale, type Locale } from "@/lib/i18n/locales";
 import { getSalon, type SalonData } from "@/server/salon/data";
+import { flowProps } from "@/server/salon/flow-props";
 
 export const instant = false; // see layout.tsx
 
@@ -43,32 +44,5 @@ async function FlowWithParams({ locale, salon, searchParams }: { locale: Locale;
 }
 
 function Flow({ locale, salon, service, staff }: { locale: Locale; salon: SalonData; service?: string; staff?: string }) {
-  return (
-    <BookingFlow
-      locale={locale}
-      phone={salon.settings.phone}
-      cancellationPolicy={salon.settings.cancellationPolicy}
-      initialServiceSlug={service}
-      initialStaffSlug={staff}
-      categories={salon.categories.map((c) => ({
-        id: c.id,
-        slug: c.slug,
-        name: c.name,
-        services: c.services.map((s) => ({
-          id: s.id,
-          slug: s.slug,
-          name: s.name,
-          description: s.description,
-          durationMinutes: s.durationMinutes,
-          priceType: s.priceType,
-          priceCents: s.priceCents,
-          priceMaxCents: s.priceMaxCents,
-          bookingMode: s.bookingMode,
-        })),
-      }))}
-      staff={salon.staff
-        .filter((m) => m.isBookableOnline)
-        .map((m) => ({ id: m.id, slug: m.slug, displayName: m.displayName, title: m.title, photoUrl: m.photoUrl, color: m.color, serviceIds: m.serviceIds }))}
-    />
-  );
+  return <BookingFlow locale={locale} {...flowProps(salon)} initialServiceSlug={service} initialStaffSlug={staff} />;
 }

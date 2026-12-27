@@ -1,6 +1,7 @@
 import "server-only";
 /** Read models for the staff area (always fresh, never cached). */
 import { and, asc, count, desc, eq, gt, gte, ilike, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
+import type { Catalog } from "@/components/admin/new-appointment";
 import type { Translated } from "@/lib/i18n/locales";
 import { addDays, isoWeekday, localTimeOf, zonedInstant } from "@/lib/time/local";
 import { salonWindows, workingWindows } from "@/server/booking/availability";
@@ -217,6 +218,19 @@ export async function listServicesWithStaff() {
     db.select().from(s.staff).where(isNull(s.staff.archivedAt)).orderBy(asc(s.staff.sortOrder)),
   ]);
   return { categories, services, offers, staff };
+}
+
+/** Services and who offers them, as the "new appointment" and "move" forms need them. */
+export async function getCatalog(): Promise<Catalog> {
+  const { categories, services, offers, staff } = await listServicesWithStaff();
+  return {
+    categories: categories.map((c) => ({
+      id: c.id,
+      name: (c.name as Translated).en,
+      services: services.filter((svc) => svc.categoryId === c.id).map((svc) => ({ id: svc.id, name: (svc.name as Translated).en, durationMinutes: svc.durationMinutes })),
+    })),
+    staff: staff.map((m) => ({ id: m.id, name: m.displayName, color: m.color, serviceIds: offers.filter((o) => o.staffId === m.id).map((o) => o.serviceId) })),
+  };
 }
 
 export type AppointmentTab = "upcoming" | "requests" | "past" | "cancelled";
