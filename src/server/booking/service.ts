@@ -328,13 +328,14 @@ export async function createBooking(db: Database, input: CreateBookingInput, act
   }
 }
 
-async function loadFull(db: Database | Tx, appointmentId: string) {
-  const [row] = await db
+async function loadFull(db: Database | Tx, appointmentId: string, { lock = false } = {}) {
+  const query = db
     .select({ appointment: s.appointments, client: s.clients, staff: s.staff })
     .from(s.appointments)
     .innerJoin(s.clients, eq(s.clients.id, s.appointments.clientId))
     .innerJoin(s.staff, eq(s.staff.id, s.appointments.staffId))
     .where(eq(s.appointments.id, appointmentId));
+  const [row] = await (lock ? query.for("update", { of: s.appointments }) : query);
   if (!row) throw new BookingError("not_found", "Appointment not found");
   const items = await db
     .select()
@@ -343,6 +344,12 @@ async function loadFull(db: Database | Tx, appointmentId: string) {
     .orderBy(s.appointmentItems.position);
   return { ...row, items };
 }
+
+/**
+ * Every change to an appointment starts here: two people who change the same one at the same
+ * moment have to queue, and the second decides on what the first has left behind.
+ */
+const lockFull = (tx: Tx, appointmentId: string) => loadFull(tx, appointmentId, { lock: true });
 
 export async function getAppointmentForClient(db: Database, appointmentId: string) {
   return loadFull(db, appointmentId);
@@ -357,7 +364,7 @@ export async function cancelBooking(
   const now = opts.now ?? new Date();
   const settings = await settingsOf(db);
   return db.transaction(async (tx) => {
-    const { appointment: appt, client, staff, items } = await loadFull(tx, appointmentId);
+    const { appointment: appt, client, staff, items } = await lockFull(tx, appointmentId);
     if (!ACTIVE.includes(appt.status)) throw new BookingError("not_allowed", "This appointment can no longer be cancelled");
     if (actor.type === "client" && appt.startsAt <= now) throw new BookingError("too_late", "The appointment has already started");
 
@@ -437,12 +444,15 @@ export async function rescheduleBooking(
     staffId = option.staffId;
   }
   if (!staffId) throw new BookingError("staff_unavailable", "No staff member selected");
-  const resolved = await resolveServices(db, serviceIds, staffId);
-  const endsAt = new Date(opts.startsAt.getTime() + resolved.duration * 60_000);
-  const busyUntil = new Date(endsAt.getTime() + resolved.buffer * 60_000);
+  await resolveServices(db, serviceIds, staffId); // throws if this person does not offer all of them
+  // it takes as long as it was booked for, even if the service has got longer since
+  const endsAt = new Date(opts.startsAt.getTime() + (appt.endsAt.getTime() - appt.startsAt.getTime()));
+  const busyUntil = new Date(endsAt.getTime() + (appt.busyUntil.getTime() - appt.endsAt.getTime()));
 
   try {
     return await db.transaction(async (tx) => {
+      const { appointment: latest } = await lockFull(tx, appt.id);
+      if (latest.version !== appt.version) throw new BookingError("changed", "Somebody else has just changed this appointment");
       const [updated] = await tx
         .update(s.appointments)
         .set({ startsAt: opts.startsAt, endsAt, busyUntil, staffId, reminderSentAt: null, version: sql`${s.appointments.version} + 1` })
@@ -487,7 +497,7 @@ const TRANSITIONS: Record<Status, Status[]> = {
 
 export async function setAppointmentStatus(db: Database, appointmentId: string, status: Status, actor: Actor, now = new Date()) {
   return db.transaction(async (tx) => {
-    const { appointment: appt, client, staff, items } = await loadFull(tx, appointmentId);
+    const { appointment: appt, client, staff, items } = await lockFull(tx, appointmentId);
     if (!TRANSITIONS[appt.status].includes(status)) {
       throw new BookingError("not_allowed", `Cannot change status from ${appt.status} to ${status}`);
     }
@@ -501,7 +511,12 @@ export async function setAppointmentStatus(db: Database, appointmentId: string, 
       .update(s.appointments)
       .set({ status, ...stamps, version: sql`${s.appointments.version} + 1` })
       .where(eq(s.appointments.id, appt.id))
-      .returning();
+      .returning()
+      .catch((error) => {
+        // taking back a no-show whose time has been given to somebody else
+        if (pgCode(error) === "23P01") throw new BookingError("slot_taken", "This time has been given to somebody else");
+        throw error;
+      });
     if (status === "completed") {
       await tx.update(s.clients).set({ lastVisitAt: now }).where(eq(s.clients.id, client.id));
     }

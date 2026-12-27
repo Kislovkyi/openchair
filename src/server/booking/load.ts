@@ -27,6 +27,7 @@ export class BookingError extends Error {
       | "not_configured"
       | "slot_unavailable"
       | "slot_taken"
+      | "changed"
       | "client_blocked"
       | "too_many_bookings"
       | "not_found"

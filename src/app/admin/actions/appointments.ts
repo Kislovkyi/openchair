@@ -19,6 +19,7 @@ type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
 const ERRORS: Record<string, string> = {
   slot_taken: "This time overlaps another appointment.",
+  changed: "Somebody else has just changed this appointment. Open it again.",
   slot_unavailable: "This time is not free. Pick another one or enter the time by hand.",
   staff_unavailable: "This person does not offer all the selected services.",
   not_allowed: "This is no longer possible for this appointment.",
