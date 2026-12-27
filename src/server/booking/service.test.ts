@@ -6,7 +6,8 @@ import { createDb } from "@/server/db/client";
 import { resetDatabase, runMigrations } from "@/server/db/migrator";
 import * as s from "@/server/db/schema";
 import { seedSalon } from "@/server/db/seed-salon";
-import { BookingError } from "./load";
+import { computeAvailability } from "./availability";
+import { BookingError, loadAvailabilityInput } from "./load";
 import { cancelBooking, createBooking, enqueueReminders, rescheduleBooking, setAppointmentStatus } from "./service";
 import { manageToken, verifyManageToken } from "./tokens";
 
@@ -87,6 +88,27 @@ suite("booking service", () => {
       for (const r of results) if (r.status === "rejected") expect(r.reason).toMatchObject({ code: "slot_taken" });
     }
   }, 60_000);
+
+  it("gives everybody who takes anyone a different person, as long as there are some", async () => {
+    const startsAt = at("2026-12-15", "11:00");
+    const day = { fromDate: "2026-12-15", toDate: "2026-12-15" };
+    const [offered] = computeAvailability(await loadAvailabilityInput(ctx.db, { serviceIds: [service["short-cut"]!], staffId: null, ...day, channel: "online", now: NOW }));
+    const free = offered!.slots.find((slot) => slot.start.getTime() === startsAt.getTime())!.options.length;
+    expect(free).toBeGreaterThan(1);
+
+    const results = await Promise.allSettled(Array.from({ length: 8 }, (_, i) => book({ staffId: null, startsAt, email: `any${i}@example.test` })));
+    const booked = results.flatMap((r) => (r.status === "fulfilled" ? [r.value.appointment.staffId] : []));
+    expect(new Set(booked).size).toBe(booked.length);
+    expect(booked).toHaveLength(free);
+    for (const r of results) if (r.status === "rejected") expect(r.reason).toBeInstanceOf(BookingError);
+  });
+
+  it("makes one client of two first bookings with the same address", async () => {
+    const results = await Promise.all(
+      ["13:00", "14:00"].map((time) => book({ startsAt: at("2026-12-15", time), email: "New@Example.test" })),
+    );
+    expect(results[0]!.client.id).toBe(results[1]!.client.id);
+  });
 
   it("assigns someone when the client picks 'anyone'", async () => {
     const { appointment } = await book({ staffId: null, startsAt: at("2026-12-09", "10:00"), email: "anyone@example.test" });
