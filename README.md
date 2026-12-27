@@ -3,13 +3,13 @@
 Online booking and a shared calendar for small salons. Clients book in four steps without an account, the team runs its day from the same data, and nobody gets booked twice.
 
 <a href="https://kislovkyi.github.io/openchair/"><picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/cover.png">
-  <img src="docs/images/cover.webp" alt="A client picks a cut, a person and a time on the phone, and the appointment appears in the calendar of the salon" width="100%">
+  <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/images/cover-dark.png">
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/cover-light.png">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/cover-dark.webp">
+  <img src="docs/images/cover-light.webp" alt="Two phones and the calendar of a salon. Both people book the same time, one is confirmed, the other is asked to pick another one." width="100%">
 </picture></a>
 
 **[Let two people book the same chair](https://kislovkyi.github.io/openchair/)**, right in your browser. The demo has no server: the page starts Postgres in the tab and runs the same booking code on it. You can also open the database and try to break it.
-
-<a href="https://kislovkyi.github.io/openchair/"><img src="docs/images/demo.png" alt="Two phones and the calendar of the salon. Both people wanted the same time, Jonas got it, Nora is asked to pick another one." width="100%"></a>
 
 ## Run it yourself
 
