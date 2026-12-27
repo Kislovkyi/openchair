@@ -2,12 +2,16 @@
 
 Online booking and a shared calendar for small salons. Clients book in four steps without an account, the team runs its day from the same data, and nobody gets booked twice.
 
-<picture>
+<a href="https://kislovkyi.github.io/openchair/"><picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/cover.png">
   <img src="docs/images/cover.webp" alt="A client picks a cut, a person and a time on the phone, and the appointment appears in the calendar of the salon" width="100%">
-</picture>
+</picture></a>
 
-## Try it
+**[Let two people book the same chair](https://kislovkyi.github.io/openchair/)**, right in your browser. The demo has no server: the page starts Postgres in the tab and runs the same booking code on it. You can also open the database and try to break it.
+
+<a href="https://kislovkyi.github.io/openchair/"><img src="docs/images/demo.png" alt="Two phones and the calendar of the salon. Both people wanted the same time, Jonas got it, Nora is asked to pick another one." width="100%"></a>
+
+## Run it yourself
 
 You need Docker.
 
@@ -73,6 +77,8 @@ npm run worker           # in a second terminal, sends the emails
 ```
 
 `npm test` runs the unit tests and the integration tests against a separate database.
+
+`npm run demo:dev` starts the demo from [`demo/`](demo). It contains no copy of the app, only [a few modules](demo/vite.config.ts) that stand in for the server.
 
 ## Before you use it for a real salon
 

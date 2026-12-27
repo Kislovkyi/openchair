@@ -28,3 +28,15 @@ The web app and the worker are the same code base in two processes. They only ta
 **Translations are data.** Names are stored as `{ "en": "...", "de": "..." }`. A new language needs no migration, and missing texts fall back to English.
 
 **Photos are files.** Uploaded portraits live in `UPLOAD_DIR` under content-hashed names. Put that directory on a volume and into your backup.
+
+## The demo without a server
+
+[The demo](https://kislovkyi.github.io/openchair/) is a static page. It starts [PGlite](https://pglite.dev), which is Postgres compiled to WebAssembly, applies the migrations from `drizzle/` and fills the salon with the normal seed.
+
+The two phones and the calendar are frames, and the page around them is their server:
+
+- **Server actions.** In a frame, every file that starts with `"use server"` is replaced by stubs that call the page around it. That is what Next.js does too, only with a network in between. See `serverActions()` in [`vite.config.ts`](../demo/vite.config.ts).
+- **Routes.** `fetch("/api/…")` in a frame ends up in the same `GET` functions as on a real server.
+- **Everything that needs a machine.** The database connection, the login, the mail server and `node:crypto` have a stand-in in `demo/`. The booking rules do not.
+
+PGlite has one connection, so two transactions never overlap there. The two requests still do: both read the calendar before either of them writes, and the second insert fails on the constraint. How it goes with real parallel connections is covered by [`service.test.ts`](../src/server/booking/service.test.ts).
