@@ -201,6 +201,26 @@ export function snapshot(
 }
 
 export async function createBooking(db: Database, input: CreateBookingInput, actor: Actor) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await tryToBook(db, input, actor);
+    } catch (error) {
+      if (attempt === MAX_TRIES || !worthAnotherTry(error, input)) throw error;
+    }
+  }
+}
+
+/** Every try sees what the others have booked since, so ten people at the same moment end up with ten different hairdressers. */
+const MAX_TRIES = 10;
+
+function worthAnotherTry(error: unknown, input: CreateBookingInput): boolean {
+  // the client takes anyone, so somebody else may still be free at that time
+  if (error instanceof BookingError) return error.code === "slot_taken" && !input.staffId;
+  // two first bookings with the same new email address: the next try finds the client
+  return pgCode(error) === "23505";
+}
+
+async function tryToBook(db: Database, input: CreateBookingInput, actor: Actor) {
   const now = input.now ?? new Date();
   const settings = await settingsOf(db);
   const tz = settings.timezone;
@@ -257,42 +277,33 @@ export async function createBooking(db: Database, input: CreateBookingInput, act
       }
 
       await lockCalendar(tx, staffId);
-      let appointment: typeof s.appointments.$inferSelect | undefined;
-      for (let attempt = 0; !appointment; attempt++) {
-        try {
-          [appointment] = await tx
-            .insert(s.appointments)
-            .values({
-              reference: bookingReference(),
-              clientId: client.id,
-              staffId,
-              staffRequested: Boolean(input.staffId),
-              startsAt: input.startsAt,
-              endsAt,
-              busyUntil,
-              status,
-              source: input.source,
-              locale: input.client.locale,
-              customerNote: input.customerNote?.trim() || null,
-              internalNote: input.internalNote?.trim() || null,
-              totalPriceCents: resolved.totalPriceCents,
-              totalPriceMaxCents: resolved.totalPriceMaxCents,
-              hasPriceOnRequest: resolved.hasPriceOnRequest,
-              confirmedAt: status === "confirmed" ? now : null,
-              createdByType: actor.type,
-              createdBy: actor.type === "user" ? actor.userId : null,
-            })
-            .returning();
-        } catch (error) {
-          // reference collision (unique index) → new reference; anything else bubbles up
-          if (pgCode(error) === "23505" && String((error as Error).message ?? "").includes("reference") && attempt < 5) continue;
-          throw error;
-        }
-      }
+      const [appointment] = await tx
+        .insert(s.appointments)
+        .values({
+          reference: bookingReference(), // if it exists already, the whole booking is tried again
+          clientId: client.id,
+          staffId,
+          staffRequested: Boolean(input.staffId),
+          startsAt: input.startsAt,
+          endsAt,
+          busyUntil,
+          status,
+          source: input.source,
+          locale: input.client.locale,
+          customerNote: input.customerNote?.trim() || null,
+          internalNote: input.internalNote?.trim() || null,
+          totalPriceCents: resolved.totalPriceCents,
+          totalPriceMaxCents: resolved.totalPriceMaxCents,
+          hasPriceOnRequest: resolved.hasPriceOnRequest,
+          confirmedAt: status === "confirmed" ? now : null,
+          createdByType: actor.type,
+          createdBy: actor.type === "user" ? actor.userId : null,
+        })
+        .returning();
 
       await tx.insert(s.appointmentItems).values(
         resolved.items.map((i) => ({
-          appointmentId: appointment!.id,
+          appointmentId: appointment.id,
           serviceId: i.serviceId,
           position: i.position,
           name: i.name,
