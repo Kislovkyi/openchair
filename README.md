@@ -2,7 +2,10 @@
 
 Online booking and a shared calendar for small salons. Clients book in four steps without an account, the team runs its day from the same data, and nobody gets booked twice.
 
-![The calendar of a day: four columns, one per team member, with appointments in their colours](docs/images/calendar.png)
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/cover.png">
+  <img src="docs/images/cover.webp" alt="A client picks a cut, a person and a time on the phone, and the appointment appears in the calendar of the salon" width="100%">
+</picture>
 
 ## Try it
 
@@ -23,6 +26,8 @@ docker compose up
 It starts with an invented salon, four people and two weeks of history. Book something as a client, take the code from the inbox, and watch it show up in the calendar.
 
 ## What it does
+
+![The calendar of a day: four columns, one per team member, with appointments in their colours](docs/images/calendar.png)
 
 **For clients**
 - Combine services, pick a person or "anyone", see only times that really work
