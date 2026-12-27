@@ -29,6 +29,25 @@ The web app and the worker are the same code base in two processes. They only ta
 
 **Photos are files.** Uploaded portraits live in `UPLOAD_DIR` under content-hashed names. Put that directory on a volume and into your backup.
 
+## A race for one slot
+
+Many people book the same time at the same moment. `npm run race` plays that against a real Postgres, every person with a connection of their own. With 10 people and 200 rounds on a small machine:
+
+| | get the slot | median | slowest round |
+| --- | ---: | ---: | ---: |
+| check, then insert | **3 to 10** | 4 ms | 19 ms |
+| the same, serializable | 1 | 4 ms | 15 ms |
+| exclusion constraint | 1 | 4 ms | **9010 ms** |
+| lock and constraint | 1 | 7 ms | 20 ms |
+
+The first row is what an ordinary `if (free) insert` does: it looks correct and is not.
+
+The third row was a surprise. The constraint is always right, but two inserts can each find the row of the other one and wait for it. Postgres calls that a deadlock, looks for it after one second (`deadlock_timeout`) and ends one of them with `40P01`. With ten people that happens up to nine times in a row. In most rounds nothing of it can be seen, so the median says that everything is fine.
+
+openchair does what the last row does. Everybody who books with the same person takes a [transaction lock](https://www.postgresql.org/docs/current/explicit-locking.html#ADVISORY-LOCKS) first, `lockCalendar()` in [`service.ts`](../src/server/booking/service.ts). It costs a few milliseconds. The constraint stays, because it also covers code that forgets the lock.
+
+Serializable transactions would work too. They would also reject bookings that have nothing to do with each other, so the whole service would have to be able to try again.
+
 ## The demo without a server
 
 [The demo](https://kislovkyi.github.io/openchair/) is a static page. It starts [PGlite](https://pglite.dev), which is Postgres compiled to WebAssembly, applies the migrations from `drizzle/` and fills the salon with the normal seed.

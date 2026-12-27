@@ -56,7 +56,7 @@ It starts with an invented salon, four people and two weeks of history. Book som
 
 Next.js, PostgreSQL, Drizzle and Better Auth. One web process, one worker, one database.
 
-- **Double bookings are impossible, not just unlikely.** An exclusion constraint in Postgres rejects overlapping appointments for the same person. If two clients tap the same slot at the same moment, one gets it and the other sees fresh times. There is [a test for exactly that](src/server/booking/service.test.ts).
+- **Overlapping appointments are rejected by the database.** The code looks for a free slot first. When several people pass that check together, an [exclusion constraint](drizzle/0002_no_double_booking.sql) lets one of them in, and the others see fresh times. A lock per person makes them wait in line instead of for each other. `npm run race` [measures what happens without either of them](docs/architecture.md#a-race-for-one-slot).
 - **Emails cannot get lost or lie.** They are written to an outbox in the same transaction as the booking and sent by the worker. A short delay gives the team time to undo, and reminders go out once.
 - **The past stays true.** Appointments keep the name, price and duration from the day they were booked. Schedules have a start date, so next month's hours do not rewrite last month.
 - **Personal data has an end.** Clients without a visit for 36 months are anonymised. Export and erasure are one click each.

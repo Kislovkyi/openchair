@@ -23,6 +23,7 @@
     "db:seed:demo": "npm run db:seed -- --demo",
     "db:reset": "tsx --env-file-if-exists=.env src/server/db/reset.ts && npm run db:migrate && npm run db:seed",
     "worker": "tsx --conditions=react-server --env-file-if-exists=.env src/worker.ts",
+    "race": "tsx --env-file-if-exists=.env bench/race.ts",
     "demo:dev": "vite --config demo/vite.config.ts",
     "demo:build": "vite build --config demo/vite.config.ts",
     "demo:test": "playwright test --config demo/playwright.config.ts"
