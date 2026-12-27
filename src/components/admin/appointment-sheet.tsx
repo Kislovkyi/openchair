@@ -84,7 +84,7 @@ export function AppointmentSheet({ id, onClose, catalog, onChanged }: { id: stri
   const eligibleStaff = catalog.staff.filter((m) => serviceIds.every((sid) => m.serviceIds.includes(sid)));
   const active = a && ["requested", "confirmed", "arrived", "in_service"].includes(a.status);
   const total = data?.items.every((i) => i.priceType === "fixed") ? formatEuro(data.items.reduce((s, i) => s + (i.priceCents ?? 0), 0), "en") : null;
-  const waText = a && data ? `Hi ${data.client.firstName}, your appointment: ${formatWhen(a.startsAt, "en")} with ${a.staffName}. View or cancel it here: ${a.manageUrl}` : "";
+  const waText = a && data ? `Hi ${data.client.firstName}, your appointment: ${formatWhen(a.startsAt, "en")} with ${a.staffName}.${a.manageUrl ? ` View or cancel it here: ${a.manageUrl}` : ""}` : "";
 
   return (
     <Sheet
@@ -200,17 +200,19 @@ export function AppointmentSheet({ id, onClose, catalog, onChanged }: { id: stri
                   <Mail className="size-4 shrink-0" /> <span className="truncate">{data.client.email}</span>
                 </a>
               )}
-              <button
-                type="button"
-                onClick={() => {
-                  void navigator.clipboard.writeText(a.manageUrl);
-                  setCopied(true);
-                  setTimeout(() => setCopied(false), 1500);
-                }}
-                className="btn btn-ghost h-10 px-3 text-sm"
-              >
-                <Copy className="size-4" /> {copied ? "Copied" : "Copy link"}
-              </button>
+              {a.manageUrl && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    void navigator.clipboard.writeText(a.manageUrl!);
+                    setCopied(true);
+                    setTimeout(() => setCopied(false), 1500);
+                  }}
+                  className="btn btn-ghost h-10 px-3 text-sm"
+                >
+                  <Copy className="size-4" /> {copied ? "Copied" : "Copy link"}
+                </button>
+              )}
             </div>
           </section>
 
