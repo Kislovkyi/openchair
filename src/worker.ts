@@ -17,27 +17,33 @@ const { db, client } = createDb(url, { max: 3, onnotice: () => {} });
 
 const log = (msg: string) => console.log(`[worker ${new Date().toISOString()}] ${msg}`);
 
+const stopping = new AbortController();
+
 function every(ms: number, name: string, job: () => Promise<string | null>) {
-  let running = false;
-  const tick = async () => {
-    if (running) return;
-    running = true;
+  let running: Promise<void> | null = null;
+  const run = async () => {
     try {
       const result = await job();
       if (result) log(`${name}: ${result}`);
     } catch (error) {
       log(`${name} failed: ${error instanceof Error ? error.message : String(error)}`);
-    } finally {
-      running = false;
     }
   };
-  void tick();
-  return setInterval(tick, ms);
+  const tick = () => {
+    running ??= run().finally(() => (running = null));
+  };
+  tick();
+  const timer = setInterval(tick, ms);
+  /** Ends when the job that is running has ended. */
+  return async () => {
+    clearInterval(timer);
+    await running;
+  };
 }
 
-const timers = [
+const jobs = [
   every(10_000, "outbox", async () => {
-    const { sent, failed } = await processOutbox(db);
+    const { sent, failed } = await processOutbox(db, 20, stopping.signal);
     return sent || failed ? `sent ${sent}, failed ${failed}` : null;
   }),
   every(5 * 60_000, "reminders", async () => {
@@ -59,7 +65,9 @@ const timers = [
 
 log("started");
 const stop = async () => {
-  timers.forEach(clearInterval);
+  if (stopping.signal.aborted) return;
+  stopping.abort(); // the email that is on its way still gets sent and marked, the others stay in the outbox
+  await Promise.all(jobs.map((end) => end()));
   await client.end();
   log("stopped");
   process.exit(0);
