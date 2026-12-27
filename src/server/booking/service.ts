@@ -15,7 +15,7 @@ import type { Actor } from "@/server/audit";
 import { audit } from "@/server/audit";
 import type { Database } from "@/server/db/client";
 import * as s from "@/server/db/schema";
-import { enqueueEmail, type Tx } from "@/server/email/outbox";
+import { enqueueEmail, withdrawEmails, type Tx } from "@/server/email/outbox";
 import type { BookingSnapshot } from "@/server/email/templates";
 import { computeAvailability, pickStaff } from "./availability";
 import { BookingError, loadAvailabilityInput } from "./load";
@@ -397,6 +397,7 @@ export async function cancelBooking(
 
     const locale = appt.locale === "de" ? "de" : "en";
     const snap = snapshot(updated, items, staff.displayName, client.firstName, locale);
+    await withdrawEmails(tx, appt.id);
     if (client.email && (actor.type === "client" || opts.notifyClient)) {
       const base = process.env.APP_URL ?? "http://localhost:3000";
       await enqueueEmail(tx, {
@@ -472,11 +473,13 @@ export async function rescheduleBooking(
         .returning();
       const [member] = await tx.select().from(s.staff).where(eq(s.staff.id, staffId));
       const locale = appt.locale === "de" ? "de" : "en";
+      const snap = snapshot(updated, current.items, member.displayName, current.client.firstName, locale);
+      await withdrawEmails(tx, appt.id, snap);
       if (current.client.email && (actor.type === "client" || opts.notifyClient)) {
         await enqueueEmail(tx, {
           to: current.client.email,
           locale,
-          payload: { template: "booking_rescheduled", booking: snapshot(updated, current.items, member.displayName, current.client.firstName, locale) },
+          payload: { template: "booking_rescheduled", booking: snap },
           appointmentId: appt.id,
           clientId: current.client.id,
           sendAfter: actor.type === "user" ? new Date(now.getTime() + settings.notificationDelaySeconds * 1000) : now,
@@ -552,35 +555,34 @@ export async function setAppointmentStatus(db: Database, appointmentId: string, 
 export async function enqueueReminders(db: Database, now = new Date()) {
   const settings = await settingsOf(db);
   const until = new Date(now.getTime() + settings.reminderHoursBefore * 3_600_000);
-  const due = await db
-    .select({ appointment: s.appointments, client: s.clients, staff: s.staff })
-    .from(s.appointments)
-    .innerJoin(s.clients, eq(s.clients.id, s.appointments.clientId))
-    .innerJoin(s.staff, eq(s.staff.id, s.appointments.staffId))
-    .where(
-      and(
-        eq(s.appointments.status, "confirmed"),
-        isNull(s.appointments.reminderSentAt),
-        gt(s.appointments.startsAt, new Date(now.getTime() + 2 * 3_600_000)), // not for same-hour bookings
-        lte(s.appointments.startsAt, until),
-        lt(s.appointments.createdAt, new Date(now.getTime() - 3_600_000)), // booked > 1h ago
-      ),
-    );
+  const isDue = and(
+    eq(s.appointments.status, "confirmed"),
+    isNull(s.appointments.reminderSentAt),
+    gt(s.appointments.startsAt, new Date(now.getTime() + 2 * 3_600_000)), // not for same-hour bookings
+    lte(s.appointments.startsAt, until),
+    lt(s.appointments.createdAt, new Date(now.getTime() - 3_600_000)), // booked > 1h ago
+  );
+  const due = await db.select({ id: s.appointments.id }).from(s.appointments).where(isDue);
   let queued = 0;
-  for (const { appointment, client, staff } of due) {
-    if (!client.email) continue;
-    const items = await db.select().from(s.appointmentItems).where(eq(s.appointmentItems.appointmentId, appointment.id));
-    const locale = appointment.locale === "de" ? "de" : "en";
-    await enqueueEmail(db, {
-      to: client.email,
-      locale,
-      payload: { template: "booking_reminder", booking: snapshot(appointment, items, staff.displayName, client.firstName, locale) },
-      appointmentId: appointment.id,
-      clientId: client.id,
-      dedupeKey: `reminder:${appointment.id}:${appointment.startsAt.toISOString()}`,
+  for (const { id } of due) {
+    await db.transaction(async (tx) => {
+      // look again while nobody can change it, it may have been cancelled a moment ago
+      const [still] = await tx.select({ id: s.appointments.id }).from(s.appointments).where(and(eq(s.appointments.id, id), isDue)).for("update");
+      if (!still) return;
+      const { appointment, client, staff, items } = await loadFull(tx, id);
+      if (!client.email) return;
+      const locale = appointment.locale === "de" ? "de" : "en";
+      await enqueueEmail(tx, {
+        to: client.email,
+        locale,
+        payload: { template: "booking_reminder", booking: snapshot(appointment, items, staff.displayName, client.firstName, locale) },
+        appointmentId: appointment.id,
+        clientId: client.id,
+        dedupeKey: `reminder:${appointment.id}:${appointment.startsAt.toISOString()}`,
+      });
+      await tx.update(s.appointments).set({ reminderSentAt: now }).where(eq(s.appointments.id, appointment.id));
+      queued++;
     });
-    await db.update(s.appointments).set({ reminderSentAt: now }).where(eq(s.appointments.id, appointment.id));
-    queued++;
   }
   return queued;
 }

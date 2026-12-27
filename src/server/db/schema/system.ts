@@ -32,7 +32,7 @@ export const emailOutbox = pgTable(
     createdAt: timestamp(tz).notNull().defaultNow(),
   },
   (t) => [
-    index("email_outbox_due_idx").on(t.sendAfter).where(sql`${t.status} = 'pending'`),
+    index("email_outbox_due_idx").on(t.sendAfter).where(sql`${t.status} in ('pending', 'sending')`),
     uniqueIndex("email_outbox_dedupe_uq").on(t.dedupeKey),
     index("email_outbox_appointment_idx").on(t.appointmentId),
   ],
