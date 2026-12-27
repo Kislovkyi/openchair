@@ -137,6 +137,48 @@ suite("booking service", () => {
     expect(moved.version).toBe(2);
   });
 
+  it("lets only one of two simultaneous changes through", async () => {
+    const mailsOf = async (id: string) => (await ctx.db.select().from(s.emailOutbox).where(eq(s.emailOutbox.appointmentId, id))).map((m) => m.template);
+    for (let i = 0; i < 8; i++) {
+      const { appointment } = await book({ staffId: staff.timo, startsAt: at("2026-12-16", `${10 + i}:00`), email: `both${i}@example.test` });
+      const actor = { type: "client", clientId: appointment.clientId } as const;
+      const [moved, cancelled] = await Promise.allSettled([
+        rescheduleBooking(ctx.db, appointment.id, actor, { startsAt: at("2026-12-17", `${10 + i}:00`), now: NOW }),
+        cancelBooking(ctx.db, appointment.id, actor, { reason: "client_request", now: NOW }),
+      ]);
+      // either it is moved first and then cancelled, or it is cancelled and cannot be moved any more
+      expect(cancelled.status).toBe("fulfilled");
+      const [row] = await ctx.db.select().from(s.appointments).where(eq(s.appointments.id, appointment.id));
+      expect(row.status).toBe("cancelled");
+      expect((await mailsOf(appointment.id)).includes("booking_rescheduled")).toBe(moved.status === "fulfilled");
+      if (moved.status === "rejected") expect(["changed", "not_allowed"]).toContain(moved.reason.code);
+    }
+
+    const { appointment } = await book({ staffId: staff.timo, startsAt: at("2026-12-18", "10:00"), email: "twice@example.test" });
+    const cancel = () => cancelBooking(ctx.db, appointment.id, { type: "client", clientId: appointment.clientId }, { reason: "client_request", now: NOW });
+    const results = await Promise.allSettled([cancel(), cancel(), cancel()]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect((await mailsOf(appointment.id)).filter((t) => t === "booking_cancelled_by_client")).toHaveLength(1);
+  });
+
+  it("keeps the booked duration when an appointment is moved", async () => {
+    const { appointment } = await book({ staffId: staff.timo, startsAt: at("2026-12-19", "10:00"), email: "longer@example.test" });
+    await ctx.db.update(s.services).set({ durationMinutes: 45 }).where(eq(s.services.id, service["short-cut"]));
+    try {
+      const moved = await rescheduleBooking(ctx.db, appointment.id, { type: "system" }, { startsAt: at("2026-12-19", "12:00"), now: NOW });
+      expect(moved.endsAt.getTime() - moved.startsAt.getTime()).toBe(30 * 60_000);
+    } finally {
+      await ctx.db.update(s.services).set({ durationMinutes: 30 }).where(eq(s.services.id, service["short-cut"]));
+    }
+  });
+
+  it("does not take back a no-show whose time has been given away", async () => {
+    const { appointment } = await book({ staffId: staff.timo, startsAt: at("2026-12-19", "14:00"), email: "absent@example.test" });
+    await setAppointmentStatus(ctx.db, appointment.id, "no_show", { type: "system" });
+    await book({ staffId: staff.timo, startsAt: at("2026-12-19", "14:00"), email: "instead@example.test" });
+    await expect(setAppointmentStatus(ctx.db, appointment.id, "confirmed", { type: "system" })).rejects.toMatchObject({ code: "slot_taken" });
+  });
+
   it("queues each reminder only once", async () => {
     const { appointment } = await book({ staffId: staff.timo, startsAt: at("2026-12-05", "15:00"), email: "remind@example.test", now: at("2026-12-03", "08:00") });
     // booked two days earlier (createdAt defaults to the real clock)
