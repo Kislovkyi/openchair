@@ -6,7 +6,9 @@
 :root {
   --font-bricolage: "Bricolage Grotesque Variable";
   --font-instrument: "Instrument Sans Variable";
-  scrollbar-width: none;
+}
+* {
+  scrollbar-width: none; /* the frames are scaled, their scroll bars would only be in the way */
 }
 
 /* a finger, for when the page around the phone does the tapping */

@@ -25,8 +25,9 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run demo:build
-      - run: npx playwright install --with-deps chromium
       - run: npm run demo:test
+        env:
+          CHROME_PATH: /usr/bin/google-chrome # comes with the runner
       - uses: actions/upload-pages-artifact@v4
         with:
           path: dist-demo
