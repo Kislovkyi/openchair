@@ -70,10 +70,13 @@ export async function seedDemoBookings(
     const clock = offset <= 0 ? zonedInstant(date, "06:00", timezone) : now;
     const target = offset <= 1 ? 19 + Math.floor(random() * 6) : Math.max(4, 20 - offset * 1.6 + random() * 4);
 
-    for (let i = 0; i < target; i++) {
+    const expected = [...CLIENTS]; // nobody gets their hair cut twice a day
+
+    for (let i = 0; i < target && expected.length; i++) {
       const mix = pickMix();
       const serviceIds = mix.services.map((slug) => serviceId.get(slug)!);
       const wanted = random() < 0.6 ? pick(staff).id : null;
+      const client = pick(expected);
       try {
         const [day] = await getAvailability(db, { serviceIds, staffId: wanted, fromDate: date, toDate: date, channel: "staff", now: clock });
         if (!day?.slots.length) continue;
@@ -83,7 +86,7 @@ export async function seedDemoBookings(
             serviceIds,
             staffId: wanted,
             startsAt: pick(day.slots).start,
-            client: { ...pick(CLIENTS), locale: "en" },
+            client: { ...client, locale: "en" },
             source: pick(SOURCES),
             channel: "staff",
             now: clock,
@@ -91,6 +94,7 @@ export async function seedDemoBookings(
           actor,
         );
         created++;
+        expected.splice(expected.indexOf(client), 1);
         if (offset < 0 && random() < 0.05) await setAppointmentStatus(db, booking.appointment.id, "no_show", actor, now);
       } catch (error) {
         if (!(error instanceof BookingError)) throw error; // slot taken or nobody qualified: try the next one
