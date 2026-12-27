@@ -50,10 +50,11 @@ const ways: Way[] = [
 const NO = new Set(["23P01", "40001", "40P01"]);
 const median = (values: number[]) => values.toSorted((a, b) => a - b)[values.length >> 1];
 const colour = (code: number, text: string) => (process.stdout.isTTY ? `\x1b[${code}m${text}\x1b[0m` : text);
-const row = (name: string, ...cells: string[]) => name.padEnd(24) + cells.map((c, i) => c.padStart([11, 9, 10][i])).join("");
+const row = (name: string, ...cells: string[]) => name.padEnd(24) + cells.join("");
+const cell = (text: string, width: number, bad = false) => (bad ? colour(31, text.padStart(width)) : text.padStart(width));
 
 console.log(`${people} people book the same time at the same moment. ${rounds} rounds.\n`);
-console.log(colour(2, row("", "get it", "median", "slowest")));
+console.log(colour(2, row("", cell("get it", 11), cell("median", 9), cell("slowest", 10))));
 
 let failed = false;
 for (const way of ways) {
@@ -88,8 +89,14 @@ for (const way of ways) {
 
   const [least, most] = [Math.min(...booked), Math.max(...booked)];
   if (way.constraint && most !== 1) failed = true;
-  const line = row(way.name, least === most ? `${most}` : `${least} to ${most}`, `${median(times).toFixed(0)} ms`, `${Math.max(...times).toFixed(0)} ms`);
-  console.log(most > 1 ? colour(31, line) : line);
+  const [typical, slowest] = [median(times), Math.max(...times)];
+  const line = row(
+    way.name,
+    cell(least === most ? `${most}` : `${least} to ${most}`, 11, most > 1),
+    cell(`${typical.toFixed(0)} ms`, 9),
+    cell(`${slowest.toFixed(0)} ms`, 10, slowest > 500),
+  );
+  console.log(way === ways.at(-1) ? colour(1, line) : line);
 }
 await sql.unsafe("drop schema race cascade");
 await sql.end();
