@@ -26,7 +26,7 @@ suite("booking service", () => {
     process.env.SALON_NOTIFY_EMAIL = "salon@example.test";
     await resetDatabase(url!);
     await runMigrations(url!);
-    ctx = createDb(url!, { max: 4, onnotice: () => {} });
+    ctx = createDb(url!, { max: 12, onnotice: () => {} });
     const seeded = await seedSalon(ctx.db, { years: [2026, 2027] });
     service = Object.fromEntries(seeded.services.map((x) => [x.slug, x.id]));
     staff = Object.fromEntries(seeded.staff.map((x) => [x.slug, x.id]));
@@ -75,6 +75,18 @@ suite("booking service", () => {
     const rejected = results.find((r) => r.status === "rejected") as PromiseRejectedResult;
     expect(["slot_taken", "slot_unavailable"]).toContain((rejected.reason as BookingError).code);
   });
+
+  it("never answers a race with a deadlock", async () => {
+    // Without the lock in service.ts, some of these rounds end with 40P01 after many seconds.
+    for (let round = 0; round < 60; round++) {
+      const startsAt = new Date(at("2027-02-01", "00:00").getTime() + round * 3_600_000);
+      const results = await Promise.allSettled(
+        Array.from({ length: 12 }, (_, i) => book({ startsAt, channel: "staff", source: "phone", force: true, email: `${i}@race.test` })),
+      );
+      expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+      for (const r of results) if (r.status === "rejected") expect(r.reason).toMatchObject({ code: "slot_taken" });
+    }
+  }, 60_000);
 
   it("assigns someone when the client picks 'anyone'", async () => {
     const { appointment } = await book({ staffId: null, startsAt: at("2026-12-09", "10:00"), email: "anyone@example.test" });

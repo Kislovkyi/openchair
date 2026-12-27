@@ -2,8 +2,9 @@ import "server-only";
 /**
  * Booking use cases: create, cancel, reschedule, change status. Every use case
  * runs in one transaction: availability re-check → write → emails to the
- * outbox → audit log. Concurrency is guarded by the appointments_no_overlap
- * exclusion constraint (SQLSTATE 23P01 → "slot_taken").
+ * outbox → audit log. The appointments_no_overlap exclusion constraint makes
+ * overlaps impossible (SQLSTATE 23P01 → "slot_taken"), and a lock per person
+ * makes the losers of a race wait in line instead of for each other.
  */
 import { and, count, eq, gt, inArray, isNull, lt, lte, sql } from "drizzle-orm";
 import { formatEuro, formatPrice } from "@/lib/format";
@@ -55,6 +56,15 @@ export type CreateBookingInput = {
 function pgCode(error: unknown): string | undefined {
   const e = error as { code?: string; cause?: { code?: string } };
   return e?.code ?? e?.cause?.code;
+}
+
+/**
+ * Changes to the calendar of one person happen one after the other. The constraint alone would keep
+ * the calendar correct, but two inserts can each wait for the other to finish. Postgres notices
+ * that after a second and ends one of them as a deadlock. See bench/race.ts.
+ */
+async function lockCalendar(tx: Tx, staffId: string) {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${staffId}, 0))`);
 }
 
 async function settingsOf(db: Database | Tx) {
@@ -246,6 +256,7 @@ export async function createBooking(db: Database, input: CreateBookingInput, act
         }
       }
 
+      await lockCalendar(tx, staffId);
       let appointment: typeof s.appointments.$inferSelect | undefined;
       for (let attempt = 0; !appointment; attempt++) {
         try {
@@ -453,6 +464,7 @@ export async function rescheduleBooking(
     return await db.transaction(async (tx) => {
       const { appointment: latest } = await lockFull(tx, appt.id);
       if (latest.version !== appt.version) throw new BookingError("changed", "Somebody else has just changed this appointment");
+      await lockCalendar(tx, staffId);
       const [updated] = await tx
         .update(s.appointments)
         .set({ startsAt: opts.startsAt, endsAt, busyUntil, staffId, reminderSentAt: null, version: sql`${s.appointments.version} + 1` })
@@ -501,6 +513,7 @@ export async function setAppointmentStatus(db: Database, appointmentId: string, 
     if (!TRANSITIONS[appt.status].includes(status)) {
       throw new BookingError("not_allowed", `Cannot change status from ${appt.status} to ${status}`);
     }
+    if (appt.status === "no_show") await lockCalendar(tx, appt.staffId); // it takes its time back
     const stamps: Partial<typeof s.appointments.$inferInsert> = {};
     if (status === "confirmed" && appt.status === "requested") stamps.confirmedAt = now;
     if (status === "arrived") stamps.arrivedAt = now;
