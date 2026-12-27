@@ -75,7 +75,8 @@ export async function loadAppointment(id: string) {
       cancelReason: a.cancelReason,
       createdAt: a.createdAt.toISOString(),
       locale: a.locale,
-      manageUrl: manageUrl(a.id, a.locale),
+      // whoever has this link can move and cancel like the client
+      manageUrl: canManage ? manageUrl(a.id, a.locale) : null,
     },
     items: items.map((i) => ({ serviceId: i.serviceId, name: (i.name as { en: string }).en, durationMinutes: i.durationMinutes, priceCents: i.priceCents, priceType: i.priceType })),
     client: {
@@ -193,8 +194,10 @@ export async function createAppointment(raw: z.input<typeof createInput>): Promi
     const input = createInput.parse(raw);
     await assertCanManage(user, input.staffId);
     if (!input.clientId && !input.firstName) return { ok: false, error: "Pick a client or enter a name." };
-    const phone = input.phone ? normalizePhone(input.phone) : null;
-    if (input.phone && !phone) return { ok: false, error: "The phone number looks invalid." };
+    // booking for a client is one thing, changing their name and address another
+    const known = input.clientId !== undefined && !can(user, "clients.manage");
+    const phone = input.phone && !known ? normalizePhone(input.phone) : null;
+    if (input.phone && !known && !phone) return { ok: false, error: "The phone number looks invalid." };
     const { appointment, manageUrl: url } = await createBooking(
       db,
       {
@@ -203,9 +206,9 @@ export async function createAppointment(raw: z.input<typeof createInput>): Promi
         startsAt: new Date(input.startsAt),
         client: {
           id: input.clientId,
-          firstName: input.firstName || "",
-          lastName: input.lastName || null,
-          email: input.email || null,
+          firstName: (!known && input.firstName) || "",
+          lastName: (!known && input.lastName) || null,
+          email: (!known && input.email) || null,
           phone,
           locale: "en",
         },

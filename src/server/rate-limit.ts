@@ -23,8 +23,17 @@ export function allow(key: string, limit: number, windowMs: number, now = Date.n
   return true;
 }
 
-/** Client IP as seen by the reverse proxy (Caddy / Cloudflare put it first in X-Forwarded-For). */
+/**
+ * Address of the client as the reverse proxy saw it. A proxy adds it at the end of
+ * X-Forwarded-For, everything in front of that comes from the client and can be made up. Behind a
+ * CDN the last address is the one of the CDN, then CLIENT_IP_HEADER names the header to trust,
+ * for example cf-connecting-ip.
+ */
+export function addressFrom(h: Pick<Headers, "get">, trusted = process.env.CLIENT_IP_HEADER): string {
+  if (trusted) return h.get(trusted)?.trim() || "unknown";
+  return h.get("x-forwarded-for")?.split(",").at(-1)?.trim() || h.get("x-real-ip")?.trim() || "unknown";
+}
+
 export async function clientIp(): Promise<string> {
-  const h = await headers();
-  return h.get("cf-connecting-ip") ?? h.get("x-forwarded-for")?.split(",")[0]?.trim() ?? h.get("x-real-ip") ?? "unknown";
+  return addressFrom(await headers());
 }

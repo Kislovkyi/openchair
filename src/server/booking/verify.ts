@@ -1,6 +1,6 @@
 import "server-only";
 /** Email ownership check before an online booking: 6-digit code by email. */
-import { and, count, desc, eq, gt, isNull, sql } from "drizzle-orm";
+import { and, count, desc, eq, gt, inArray, isNull, lt, sql } from "drizzle-orm";
 import type { Database } from "@/server/db/client";
 import * as s from "@/server/db/schema";
 import { sendNow } from "@/server/email/outbox";
@@ -30,21 +30,26 @@ export async function requestVerificationCode(db: Database, rawEmail: string, lo
 
 export async function checkVerificationCode(db: Database, rawEmail: string, code: string): Promise<boolean> {
   const email = rawEmail.trim().toLowerCase();
-  const [latest] = await db
-    .select()
+  const latest = db
+    .select({ id: s.clientEmailCodes.id })
     .from(s.clientEmailCodes)
     .where(and(eq(s.clientEmailCodes.email, email), isNull(s.clientEmailCodes.consumedAt), gt(s.clientEmailCodes.expiresAt, new Date())))
     .orderBy(desc(s.clientEmailCodes.createdAt))
     .limit(1);
-  if (!latest || latest.attempts >= MAX_ATTEMPTS) return false;
-  if (latest.codeHash !== hashCode(email, code.trim())) {
-    await db
-      .update(s.clientEmailCodes)
-      .set({ attempts: sql`${s.clientEmailCodes.attempts} + 1` })
-      .where(eq(s.clientEmailCodes.id, latest.id));
-    return false;
-  }
-  await db.update(s.clientEmailCodes).set({ consumedAt: new Date() }).where(eq(s.clientEmailCodes.id, latest.id));
+  // Count the attempt before looking at the code, in one statement. Reading first and counting later
+  // would let a thousand guesses at the same moment pass as one.
+  const [attempt] = await db
+    .update(s.clientEmailCodes)
+    .set({ attempts: sql`${s.clientEmailCodes.attempts} + 1` })
+    .where(and(inArray(s.clientEmailCodes.id, latest), lt(s.clientEmailCodes.attempts, MAX_ATTEMPTS)))
+    .returning();
+  if (!attempt || attempt.codeHash !== hashCode(email, code.trim())) return false;
+  const [used] = await db
+    .update(s.clientEmailCodes)
+    .set({ consumedAt: new Date() })
+    .where(and(eq(s.clientEmailCodes.id, attempt.id), isNull(s.clientEmailCodes.consumedAt)))
+    .returning();
+  if (!used) return false;
   await db.update(s.clients).set({ emailVerifiedAt: new Date() }).where(eq(s.clients.email, email));
   return true;
 }
