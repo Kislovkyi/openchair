@@ -1,0 +1,426 @@
+@import "@fontsource-variable/bricolage-grotesque/opsz.css";
+@import "@fontsource-variable/instrument-sans";
+
+:root {
+  --blue: #0a7ea4; /* the jar with the combs in it */
+  --deep: #075a76;
+  --jar: #0b3a47;
+  --page: #edf3f5;
+  --panel: #fff;
+  --line: #d3e0e4;
+  --ink: #10262e;
+  --quiet: #48616a;
+  --red: #b93424;
+  --display: "Bricolage Grotesque Variable", ui-sans-serif, system-ui, sans-serif;
+
+  background: var(--page);
+  color: var(--ink);
+  font: 450 1.0625rem/1.55 "Instrument Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  -webkit-text-size-adjust: 100%;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  --side: clamp(1rem, 4vw, 3.5rem);
+  margin: 0;
+}
+a {
+  color: inherit;
+  text-underline-offset: 0.2em;
+}
+button {
+  font: inherit;
+  cursor: pointer;
+}
+:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+
+/* ── the salon and its two clients ── */
+header,
+main {
+  background: var(--blue);
+  color: #fff;
+}
+header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 1rem var(--side) 0;
+}
+.name {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0;
+  font: 650 1.25rem/1 var(--display);
+  letter-spacing: -0.015em;
+}
+.name svg {
+  width: 1.6rem;
+}
+main {
+  padding: clamp(1.25rem, 3.5vh, 2.25rem) var(--side) 2rem;
+}
+.intro {
+  display: grid;
+  grid-template-columns: auto minmax(20rem, 31rem);
+  justify-content: space-between;
+  align-items: end;
+  gap: 0.75rem 3rem;
+}
+h1 {
+  max-width: 9.5em;
+  margin: 0;
+  font: 680 clamp(2.2rem, 4.6vw, 4rem) / 0.98 var(--display);
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+.intro p {
+  margin: 0 0 0.3rem;
+}
+
+.stage {
+  --high: clamp(26rem, 58vh, 42rem);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: clamp(1rem, 2.4vw, 2.5rem);
+  margin-top: clamp(1.25rem, 3vh, 2rem);
+}
+figure {
+  position: relative;
+  margin: 0;
+}
+figcaption {
+  margin-bottom: 0.5rem;
+  font-weight: 650;
+  text-align: center;
+}
+.body {
+  height: var(--high);
+  overflow: hidden;
+  background: var(--page);
+}
+.phone .body {
+  aspect-ratio: 390 / 800;
+  border: 0.55rem solid var(--jar);
+  border-radius: 2.1rem;
+  background: var(--jar);
+}
+.phone .screen {
+  border-radius: 1.55rem;
+}
+.salon .body {
+  border-radius: 0.9rem;
+}
+.screen {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--page);
+}
+iframe {
+  display: block;
+  border: 0;
+  transform-origin: 0 0;
+  opacity: 0;
+  transition: opacity 400ms;
+}
+.ready iframe {
+  opacity: 1;
+}
+.enlarge,
+#close {
+  display: none;
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem 1.5rem;
+  margin-top: 1.5rem;
+}
+#race {
+  flex: none;
+  min-height: 3.25rem;
+  padding: 0 1.6rem;
+  border: 0;
+  border-radius: 0.7rem;
+  background: #fff;
+  color: var(--deep);
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+@media (hover: hover) {
+  #race:hover:enabled {
+    background: var(--jar);
+    color: #fff;
+  }
+}
+#race:disabled {
+  background: linear-gradient(90deg, #fff calc(var(--loaded, 0) * 100%), rgb(255 255 255 / 0.45) 0);
+  cursor: progress;
+}
+.ready #race:disabled {
+  background: rgb(255 255 255 / 0.55);
+}
+#status {
+  min-width: 21rem;
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+/* ── what happened inside ── */
+.inside,
+.sql,
+footer {
+  max-width: 68rem;
+  margin: 0 auto;
+  padding: clamp(2.5rem, 7vh, 4.5rem) var(--side) 0;
+}
+h2 {
+  margin: 0 0 0.6rem;
+  font: 660 clamp(1.6rem, 3vw, 2.3rem) / 1.1 var(--display);
+  letter-spacing: -0.02em;
+}
+section > p {
+  max-width: 44rem;
+  margin: 0;
+  color: var(--quiet);
+}
+.transactions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 3rem;
+  margin-top: 1.75rem;
+}
+h3 {
+  margin: 0;
+  font: 650 1.25rem/1.2 var(--display);
+}
+ol {
+  margin: 0.7rem 0 0;
+  padding: 0;
+  border-top: 2px solid var(--ink);
+  list-style: none;
+}
+li {
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--line);
+  font: 500 0.95rem/1.4 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+.won .end {
+  color: var(--blue);
+  font-weight: 700;
+}
+.lost .end,
+.failed strong {
+  color: var(--red);
+  font-weight: 700;
+}
+.failed strong,
+.failed small {
+  display: block;
+  margin-top: 0.4rem;
+  overflow-wrap: anywhere;
+}
+.failed small {
+  color: var(--quiet);
+  font-size: 0.85rem;
+}
+
+.ideas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin: 1.5rem 0 0.75rem;
+}
+.ideas button {
+  min-height: 2.75rem;
+  padding: 0 1rem;
+  border: 1.5px solid var(--blue);
+  border-radius: 0.6rem;
+  background: none;
+  color: var(--deep);
+  font-weight: 600;
+}
+.ideas button:hover {
+  background: var(--blue);
+  color: #fff;
+}
+#console {
+  position: relative;
+}
+textarea {
+  display: block;
+  width: 100%;
+  min-height: 7rem;
+  padding: 1rem 1.1rem 4rem;
+  border: 0;
+  border-radius: 0.8rem;
+  background: var(--jar);
+  color: #e9f6fa;
+  font: 500 0.95rem/1.55 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  resize: vertical;
+}
+#console button {
+  position: absolute;
+  right: 0.8rem;
+  bottom: 0.8rem;
+  min-height: 2.6rem;
+  padding: 0 1.4rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: #fff;
+  color: var(--deep);
+  font-weight: 700;
+}
+#answer {
+  min-height: 3rem;
+  margin-top: 1rem;
+}
+#answer p {
+  margin: 0;
+}
+#answer .failed {
+  font: 500 0.95rem/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+.done {
+  font-weight: 600;
+}
+.scroll {
+  overflow-x: auto;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+th,
+td {
+  padding: 0.45rem 1.5rem 0.45rem 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  white-space: nowrap;
+}
+th {
+  border-bottom: 2px solid var(--ink);
+  font-weight: 650;
+}
+
+footer {
+  padding-bottom: 3rem;
+  color: var(--quiet);
+  font-size: 1rem;
+}
+footer p {
+  max-width: 44rem;
+  margin: 0 0 0.6rem;
+}
+
+/* ── phones: the three screens are small, a tap makes one of them large ── */
+@media (max-width: 62rem) {
+  .intro {
+    grid-template-columns: 1fr;
+  }
+  .stage {
+    grid-template: "nora jonas" auto "salon salon" auto / minmax(0, 1fr) minmax(0, 1fr);
+  }
+  #nora {
+    grid-area: nora;
+  }
+  #jonas {
+    grid-area: jonas;
+  }
+  #salon {
+    grid-area: salon;
+  }
+  .phone .body {
+    width: min(100%, 17rem);
+    height: auto;
+    margin: 0 auto;
+    border-width: 0.4rem;
+    border-radius: 1.5rem;
+  }
+  .phone .screen {
+    border-radius: 1.1rem;
+  }
+  .salon .body {
+    height: 24rem;
+  }
+  .controls {
+    position: sticky;
+    z-index: 5;
+    bottom: 0;
+    flex-direction: column;
+    margin: 1rem calc(-1 * var(--side)) 0;
+    padding: 0.8rem var(--side);
+    background: var(--blue);
+  }
+  #race {
+    width: 100%;
+  }
+  #status {
+    min-width: 0;
+    min-height: 1.6em;
+    font-size: 1rem;
+    text-align: center;
+  }
+  .ready .enlarge {
+    display: block;
+    position: absolute;
+    inset: 2rem 0 0;
+    border: 0;
+    background: none;
+  }
+  .covered {
+    overflow: hidden;
+  }
+  .open {
+    position: fixed;
+    z-index: 20;
+    inset: 0;
+    background: var(--jar);
+  }
+  .open figcaption {
+    margin: 0;
+    padding: 0.8rem;
+    font-size: 1.1rem;
+  }
+  .open .body,
+  .open.phone .body {
+    width: 100%;
+    height: calc(100dvh - 3.3rem);
+    border: 0;
+    border-radius: 0;
+    aspect-ratio: auto;
+  }
+  .open .screen {
+    border-radius: 0;
+  }
+  .ready .open .enlarge {
+    display: none;
+  }
+  .covered #close {
+    display: block;
+    position: fixed;
+    z-index: 21;
+    top: 0.35rem;
+    left: 0.5rem;
+    min-height: 2.6rem;
+    padding: 0 0.8rem;
+    border: 0;
+    background: none;
+    color: #fff;
+    font-weight: 650;
+  }
+}
+@media (max-width: 44rem) {
+  .transactions {
+    grid-template-columns: 1fr;
+    gap: 2rem;
+  }
+}

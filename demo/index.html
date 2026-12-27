@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>openchair: two people want the same chair</title>
+    <meta name="description" content="Online booking for salons, running with its own Postgres in your browser. Let two people book the same time and watch what the database does.">
+    <meta name="theme-color" content="#0a7ea4">
+    <meta property="og:image" content="https://kislovkyi.github.io/openchair/preview.png">
+    <link rel="icon" href="icon.svg">
+  </head>
+  <body>
+    <header>
+      <p class="name">
+        <svg viewBox="0 0 28 28" fill="none" aria-hidden="true"><rect x="2" y="2" width="24" height="6.5" rx="2.2" fill="currentColor"/><rect x="3" y="11.75" width="22" height="4.5" rx="1.6" stroke="currentColor" stroke-width="2" stroke-dasharray="3.2 2.4"/><rect x="2" y="19.5" width="24" height="6.5" rx="2.2" fill="currentColor"/></svg>
+        openchair
+      </p>
+      <a href="https://github.com/Kislovkyi/openchair">Code on GitHub</a>
+    </header>
+
+    <main>
+      <div class="intro">
+        <h1>Two people want the same chair</h1>
+        <p>openchair is online booking for salons. Here its server and its Postgres run in this tab, so everything works and nothing leaves your computer.</p>
+      </div>
+
+      <section class="stage" aria-label="Two phones and the calendar of the salon">
+        <figure class="phone" id="nora">
+          <figcaption>Nora</figcaption>
+          <div class="body"><div class="screen"></div></div>
+          <button type="button" class="enlarge" aria-label="Use Nora's phone"></button>
+        </figure>
+        <figure class="salon" id="salon">
+          <figcaption>The salon</figcaption>
+          <div class="body"><div class="screen"></div></div>
+          <button type="button" class="enlarge" aria-label="Open the calendar of the salon"></button>
+        </figure>
+        <figure class="phone" id="jonas">
+          <figcaption>Jonas</figcaption>
+          <div class="body"><div class="screen"></div></div>
+          <button type="button" class="enlarge" aria-label="Use Jonas's phone"></button>
+        </figure>
+      </section>
+
+      <div class="controls">
+        <button type="button" id="race" disabled>Let both book the same time</button>
+        <p id="status" role="status">Loading Postgres</p>
+      </div>
+    </main>
+
+    <section class="inside" id="inside" hidden>
+      <h2 id="verdict"></h2>
+      <p id="why">Both requests looked at the calendar before either of them had written to it, so to both the time was free. The code cannot see that. The table can: it has <a href="https://github.com/Kislovkyi/openchair/blob/main/drizzle/0002_no_double_booking.sql">a rule</a> that no person has two appointments at once, and Postgres stops the second one.</p>
+      <div class="transactions" id="transactions"></div>
+    </section>
+
+    <section class="sql">
+      <h2>Go around the app</h2>
+      <p>This is the database behind the calendar above. Try to put two people into one chair by hand.</p>
+      <div class="ideas" id="ideas"></div>
+      <form id="console">
+        <textarea id="statement" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="SQL"></textarea>
+        <button type="submit" disabled>Run</button>
+      </form>
+      <div id="answer" aria-live="polite"></div>
+    </section>
+
+    <footer>
+      <p>The salon, its team and its clients are invented. Reload the page and everything is new.</p>
+      <p>On a real server, Postgres handles the two requests at the same time instead of one after the other. There is <a href="https://github.com/Kislovkyi/openchair/blob/main/src/server/booking/service.test.ts">a test</a> for that too.</p>
+    </footer>
+
+    <button type="button" id="close" hidden>Back</button>
+    <script type="module" src="src/main.ts"></script>
+  </body>
+</html>
