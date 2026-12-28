@@ -13,15 +13,16 @@ import {
 } from "@/app/admin/actions/appointments";
 import { cn } from "@/components/ui/cn";
 import { formatEuro, formatPhoneDisplay, whatsappUrl } from "@/lib/format";
+import { useSalonTimeZone } from "@/components/salon-time";
 import { formatWhen } from "@/lib/time/format-when";
 import { localDateOf, localTimeOf, zonedInstant } from "@/lib/time/local";
 import type { Catalog } from "./new-appointment";
 import { SlotPicker } from "./slot-picker";
 import { CANCEL_REASON, Field, Notice, Sheet, sourceLabel, StatusBadge, type CancelReasonKey } from "./ui";
 
-const TZ = "Europe/Berlin";
 
 export function AppointmentSheet({ id, onClose, catalog, onChanged }: { id: string | null; onClose: () => void; catalog: Catalog; onChanged: () => void }) {
+  const tz = useSalonTimeZone();
   const [data, setData] = useState<LoadedAppointment | null>(null);
   const [mode, setMode] = useState<"view" | "move" | "cancel">("view");
   const [error, setError] = useState<string | null>(null);
@@ -54,14 +55,14 @@ export function AppointmentSheet({ id, onClose, catalog, onChanged }: { id: stri
       setData(d);
       setInternalNote(d.appointment.internalNote ?? "");
       setClientNotes(d.client.notes ?? "");
-      setMoveDate(localDateOf(new Date(d.appointment.startsAt), TZ));
+      setMoveDate(localDateOf(new Date(d.appointment.startsAt), tz));
       setMoveStaff(d.appointment.staffId);
       setNotify(Boolean(d.client.email));
     });
     return () => {
       alive = false;
     };
-  }, [id]);
+  }, [id, tz]);
 
   const reload = async () => {
     if (!id) return;
@@ -84,7 +85,7 @@ export function AppointmentSheet({ id, onClose, catalog, onChanged }: { id: stri
   const eligibleStaff = catalog.staff.filter((m) => serviceIds.every((sid) => m.serviceIds.includes(sid)));
   const active = a && ["requested", "confirmed", "arrived", "in_service"].includes(a.status);
   const total = data?.items.every((i) => i.priceType === "fixed") ? formatEuro(data.items.reduce((s, i) => s + (i.priceCents ?? 0), 0), "en") : null;
-  const waText = a && data ? `Hi ${data.client.firstName}, your appointment: ${formatWhen(a.startsAt, "en")} with ${a.staffName}.${a.manageUrl ? ` View or cancel it here: ${a.manageUrl}` : ""}` : "";
+  const waText = a && data ? `Hi ${data.client.firstName}, your appointment: ${formatWhen(a.startsAt, "en", tz)} with ${a.staffName}.${a.manageUrl ? ` View or cancel it here: ${a.manageUrl}` : ""}` : "";
 
   return (
     <Sheet
@@ -150,9 +151,9 @@ export function AppointmentSheet({ id, onClose, catalog, onChanged }: { id: stri
       {data && a && mode === "view" && (
         <div className="flex flex-col gap-6">
           <section>
-            <p className="font-display text-2xl text-accent-strong">{formatWhen(a.startsAt, "en")}</p>
+            <p className="font-display text-2xl text-accent-strong">{formatWhen(a.startsAt, "en", tz)}</p>
             <p className="mt-1 text-sm text-fg-muted">
-              to {localTimeOf(new Date(a.endsAt), TZ)} with <span className="text-fg">{a.staffName}</span> · {sourceLabel(a.source)}
+              to {localTimeOf(new Date(a.endsAt), tz)} with <span className="text-fg">{a.staffName}</span> · {sourceLabel(a.source)}
             </p>
             <ul className="mt-4 divide-y divide-fg/[0.07] rounded-xl border border-fg/[0.07]">
               {data.items.map((i) => (
@@ -240,7 +241,7 @@ export function AppointmentSheet({ id, onClose, catalog, onChanged }: { id: stri
             <ul className="mt-2 flex flex-col gap-1.5 text-xs text-fg-muted">
               {data.history.map((h, i) => (
                 <li key={i}>
-                  {new Intl.DateTimeFormat("en-GB", { dateStyle: "short", timeStyle: "short", timeZone: TZ }).format(new Date(h.at))} · {HISTORY[h.action] ?? h.action} · {h.by}
+                  {new Intl.DateTimeFormat("en-GB", { dateStyle: "short", timeStyle: "short", timeZone: tz }).format(new Date(h.at))} · {HISTORY[h.action] ?? h.action} · {h.by}
                 </li>
               ))}
             </ul>
@@ -288,7 +289,7 @@ export function AppointmentSheet({ id, onClose, catalog, onChanged }: { id: stri
                   () =>
                     moveAppointment({
                       id: a.id,
-                      startsAt: manual ? zonedInstant(moveDate, manualTime, TZ).toISOString() : moveSlot!,
+                      startsAt: manual ? zonedInstant(moveDate, manualTime, tz).toISOString() : moveSlot!,
                       staffId: moveStaff,
                       force: manual,
                       notify,
@@ -327,7 +328,7 @@ export function AppointmentSheet({ id, onClose, catalog, onChanged }: { id: stri
             </label>
           ) : (
             data.client.phone && (
-              <a href={whatsappUrl(data.client.phone, `Hi ${data.client.firstName}, unfortunately we have to cancel your appointment on ${formatWhen(a.startsAt, "en")}. ${cancelNote}`)} target="_blank" rel="noopener noreferrer" className="text-sm text-accent-strong">
+              <a href={whatsappUrl(data.client.phone, `Hi ${data.client.firstName}, unfortunately we have to cancel your appointment on ${formatWhen(a.startsAt, "en", tz)}. ${cancelNote}`)} target="_blank" rel="noopener noreferrer" className="text-sm text-accent-strong">
                 No email. Tell them on WhatsApp
               </a>
             )

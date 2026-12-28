@@ -5,6 +5,7 @@ import { createRoot } from "react-dom/client";
 import { BookingFlow } from "@/components/booking/booking-flow";
 import { ManageAppointment } from "@/components/booking/manage-appointment";
 import { Footer } from "@/components/site/footer";
+import { SalonTime } from "@/components/salon-time";
 import { Header } from "@/components/site/header";
 import { getDictionary } from "@/lib/i18n";
 import { getBookingDictionary } from "@/lib/i18n/booking";
@@ -94,7 +95,9 @@ function Phone() {
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <Phone />
+    <SalonTime timeZone={salon.settings.timezone}>
+      <Phone />
+    </SalonTime>
   </StrictMode>,
 );
 

@@ -4,6 +4,7 @@ import { and, eq, inArray, isNull, notInArray } from "drizzle-orm";
 import { revalidatePath, updateTag } from "next/cache";
 import { z } from "zod";
 import { localDateOf } from "@/lib/time/local";
+import { getSettings } from "@/server/admin/data";
 import { audit } from "@/server/audit";
 import { requireUser } from "@/server/auth/session";
 import { db } from "@/server/db/client";
@@ -65,7 +66,7 @@ export async function saveService(raw: ServiceInput): Promise<{ ok: true; schedu
     bookingMode: d.bookingMode,
     isActive: d.isActive,
   };
-  const today = localDateOf(new Date(), "Europe/Berlin");
+  const today = localDateOf(new Date(), (await getSettings()).timezone);
   let scheduled = false;
 
   await db.transaction(async (tx) => {

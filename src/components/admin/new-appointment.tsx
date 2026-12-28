@@ -146,12 +146,12 @@ export function NewAppointmentSheet({
           </span>
           <p className="font-display text-2xl">Added</p>
           <p className="text-fg-muted">
-            {formatWhen(created.startsAt, "en")} · {created.staff} · <span className="font-mono">{created.reference}</span>
+            {formatWhen(created.startsAt, "en", tz)} · {created.staff} · <span className="font-mono">{created.reference}</span>
           </p>
           {hasEmail && notify && <Notice kind="ok">The confirmation email is on its way.</Notice>}
           {clientPhone && (
             <a
-              href={whatsappUrl(clientPhone, `Hi ${clientFirst}, your appointment is booked: ${formatWhen(created.startsAt, "en")} with ${created.staff}. View or cancel it here: ${created.manageUrl}`)}
+              href={whatsappUrl(clientPhone, `Hi ${clientFirst}, your appointment is booked: ${formatWhen(created.startsAt, "en", tz)} with ${created.staff}. View or cancel it here: ${created.manageUrl}`)}
               target="_blank"
               rel="noopener noreferrer"
               className="btn btn-ghost"

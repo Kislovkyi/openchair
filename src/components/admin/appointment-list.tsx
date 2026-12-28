@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useSalonTimeZone } from "@/components/salon-time";
 import { AppointmentSheet } from "./appointment-sheet";
 import type { Catalog } from "./new-appointment";
 import { StatusBadge, sourceLabel } from "./ui";
@@ -22,9 +23,10 @@ export type ListRow = {
 /** Rows grouped by day; tapping a row opens the appointment sheet. */
 export function AppointmentList({ rows, catalog, empty }: { rows: ListRow[]; catalog: Catalog; empty: string }) {
   const router = useRouter();
+  const timeZone = useSalonTimeZone();
   const [openId, setOpenId] = useState<string | null>(null);
-  const day = (iso: string) => new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Berlin" }).format(new Date(iso));
-  const time = (iso: string) => new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Berlin" }).format(new Date(iso));
+  const day = (iso: string) => new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone }).format(new Date(iso));
+  const time = (iso: string) => new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone }).format(new Date(iso));
   const groups = rows.reduce<Record<string, ListRow[]>>((acc, r) => {
     (acc[day(r.startsAt)] ??= []).push(r);
     return acc;

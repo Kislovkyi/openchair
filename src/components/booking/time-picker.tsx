@@ -5,9 +5,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/components/ui/cn";
 import { getBookingDictionary } from "@/lib/i18n/booking";
 import type { Locale } from "@/lib/i18n/locales";
+import { useSalonTimeZone } from "@/components/salon-time";
 import { addDays, isoWeekday, localDateOf, localTimeOf } from "@/lib/time/local";
 
-const TZ = "Europe/Berlin";
 const WINDOW_DAYS = 14;
 const HORIZON_DAYS = 56;
 
@@ -32,10 +32,11 @@ export function TimePicker({
   reloadKey?: number;
 }) {
   const t = getBookingDictionary(locale);
-  const today = useMemo(() => localDateOf(new Date(), TZ), []);
+  const tz = useSalonTimeZone();
+  const today = useMemo(() => localDateOf(new Date(), tz), [tz]);
   const [windowStart, setWindowStart] = useState(today);
   const [days, setDays] = useState<Day[] | null>(null);
-  const [activeDay, setActiveDay] = useState<string | null>(selected ? localDateOf(new Date(selected), TZ) : null);
+  const [activeDay, setActiveDay] = useState<string | null>(selected ? localDateOf(new Date(selected), tz) : null);
   const [error, setError] = useState(false);
   const stripRef = useRef<HTMLDivElement>(null);
 
@@ -71,9 +72,9 @@ export function TimePicker({
   const months = new Intl.DateTimeFormat(locale === "de" ? "de-DE" : "en-GB", { month: "short", timeZone: "UTC" });
   const day = days?.find((d) => d.date === activeDay);
   const groups = [
-    { label: t.time.morning, slots: day?.slots.filter((s) => localTimeOf(new Date(s), TZ) < "12:00") ?? [] },
-    { label: t.time.afternoon, slots: day?.slots.filter((s) => localTimeOf(new Date(s), TZ) >= "12:00" && localTimeOf(new Date(s), TZ) < "17:00") ?? [] },
-    { label: t.time.evening, slots: day?.slots.filter((s) => localTimeOf(new Date(s), TZ) >= "17:00") ?? [] },
+    { label: t.time.morning, slots: day?.slots.filter((s) => localTimeOf(new Date(s), tz) < "12:00") ?? [] },
+    { label: t.time.afternoon, slots: day?.slots.filter((s) => localTimeOf(new Date(s), tz) >= "12:00" && localTimeOf(new Date(s), tz) < "17:00") ?? [] },
+    { label: t.time.evening, slots: day?.slots.filter((s) => localTimeOf(new Date(s), tz) >= "17:00") ?? [] },
   ].filter((g) => g.slots.length);
 
   const canPrev = windowStart > today;
@@ -163,7 +164,7 @@ export function TimePicker({
                         active ? "border-accent bg-accent text-on-accent" : "border-line bg-panel hover:border-accent hover:text-accent-strong",
                       )}
                     >
-                      {localTimeOf(new Date(iso), TZ)}
+                      {localTimeOf(new Date(iso), tz)}
                     </button>
                   );
                 })}

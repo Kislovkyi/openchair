@@ -30,10 +30,11 @@ export type EmailPayload =
   | { template: "password_reset"; name: string; url: string }
   | { template: "review_request"; firstName: string; staffName: string; reviewUrl: string; bookUrl: string };
 
-export type SalonInfo = { name: string; address: string; phone: string | null; mapsUrl: string | null; policy: Translated | null };
+export type SalonInfo = { name: string; address: string; phone: string | null; mapsUrl: string | null; policy: Translated | null; timeZone: string };
 
 export { formatWhen } from "@/lib/time/format-when";
 import { formatWhen } from "@/lib/time/format-when";
+import { localDateOf } from "@/lib/time/local";
 
 const tr = (v: Translated, l: Locale) => v[l] ?? v.en;
 
@@ -130,7 +131,7 @@ function detailsTable(b: BookingSnapshot, salon: SalonInfo, locale: Locale): str
     `<tr><td style="padding:10px 0;color:#48616a;font-size:13px;vertical-align:top;width:120px">${k}</td><td style="padding:10px 0;font-size:15px;font-weight:600">${v}</td></tr>`;
   const services = b.services.map((s) => `${esc(tr(s.name, locale))} <span style="color:#075a76">${esc(s.price)}</span>`).join("<br>");
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #d3e0e4;border-bottom:1px solid #d3e0e4;margin:20px 0">
-${row(c.when, esc(formatWhen(b.startsAt, locale)))}
+${row(c.when, esc(formatWhen(b.startsAt, locale, salon.timeZone)))}
 ${row(c.who, esc(b.staffName))}
 ${row(c.what, services)}
 ${b.total ? row(c.total, esc(b.total)) : ""}
@@ -146,11 +147,6 @@ function siteOrigin(b: BookingSnapshot): string | null {
   } catch {
     return null;
   }
-}
-
-/** YYYY-MM-DD of the appointment in the salon's time zone (for the admin calendar link). */
-function salonDate(iso: string): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Berlin", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(iso));
 }
 
 function para(s: string): string {
@@ -180,7 +176,7 @@ export function renderEmail(payload: EmailPayload, locale: Locale, salon: SalonI
       c.hello(b.clientFirstName),
       lead,
       "",
-      `${c.when}: ${formatWhen(b.startsAt, locale)}`,
+      `${c.when}: ${formatWhen(b.startsAt, locale, salon.timeZone)}`,
       `${c.who}: ${b.staffName}`,
       `${c.what}: ${b.services.map((s) => `${tr(s.name, locale)} (${s.price})`).join(", ")}`,
       b.total ? `${c.total}: ${b.total}` : "",
@@ -207,13 +203,13 @@ export function renderEmail(payload: EmailPayload, locale: Locale, salon: SalonI
       return { subject: `${payload.code} – ${c.codeSubject}`, html, text: `${c.codeText}\n\n${payload.code}\n\n${c.codeHint}` };
     }
     case "booking_confirmed":
-      return bookingMail(c.confirmedSubject(formatWhen(payload.booking.startsAt, locale)), c.confirmedLead, payload.booking);
+      return bookingMail(c.confirmedSubject(formatWhen(payload.booking.startsAt, locale, salon.timeZone)), c.confirmedLead, payload.booking);
     case "booking_requested":
       return bookingMail(c.requestedSubject, c.requestedLead, payload.booking);
     case "booking_rescheduled":
-      return bookingMail(c.rescheduledSubject(formatWhen(payload.booking.startsAt, locale)), c.rescheduledLead, payload.booking);
+      return bookingMail(c.rescheduledSubject(formatWhen(payload.booking.startsAt, locale, salon.timeZone)), c.rescheduledLead, payload.booking);
     case "booking_reminder":
-      return bookingMail(c.reminderSubject(formatWhen(payload.booking.startsAt, locale)), c.reminderLead, payload.booking);
+      return bookingMail(c.reminderSubject(formatWhen(payload.booking.startsAt, locale, salon.timeZone)), c.reminderLead, payload.booking);
     case "booking_cancelled_by_client": {
       const origin = siteOrigin(payload.booking);
       const rebook = origin ? button(`${origin}${locale === "de" ? "/de" : ""}/`, c.rebook) : "";
@@ -270,16 +266,16 @@ export function renderEmail(payload: EmailPayload, locale: Locale, salon: SalonI
     case "staff_new_booking": {
       const b = payload.booking;
       const lines = [
-        `${b.reference} · ${formatWhen(b.startsAt, "en")}`,
+        `${b.reference} · ${formatWhen(b.startsAt, "en", salon.timeZone)}`,
         `With: ${b.staffName}`,
         `Client: ${payload.clientName}${payload.clientPhone ? ` · ${payload.clientPhone}` : ""}`,
         `Service: ${b.services.map((s) => tr(s.name, "en")).join(", ")}`,
         `Status: ${b.status === "requested" ? "request, please confirm" : "confirmed"} · Source: ${payload.source}`,
       ];
       const origin = siteOrigin(b);
-      const calendar = origin ? `${origin}/admin?d=${salonDate(b.startsAt)}` : null;
+      const calendar = origin ? `${origin}/admin?d=${localDateOf(new Date(b.startsAt), salon.timeZone)}` : null;
       return {
-        subject: c.staffSubject(formatWhen(b.startsAt, "en")),
+        subject: c.staffSubject(formatWhen(b.startsAt, "en", salon.timeZone)),
         html: layout(lines.map((l) => para(esc(l))).join("") + (calendar ? button(calendar, "Open in calendar") : ""), salon, "en"),
         text: [...lines, ...(calendar ? ["", `Calendar: ${calendar}`] : [])].join("\n"),
       };

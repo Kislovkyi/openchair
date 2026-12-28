@@ -2,6 +2,7 @@
 
 import { Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { useSalonTimeZone } from "@/components/salon-time";
 import { cn } from "@/components/ui/cn";
 import { localTimeOf } from "@/lib/time/local";
 
@@ -21,6 +22,7 @@ export function SlotPicker({
   selected: string | null;
   onSelect: (iso: string) => void;
 }) {
+  const timeZone = useSalonTimeZone();
   const [slots, setSlots] = useState<string[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -67,7 +69,7 @@ export function SlotPicker({
             iso === selected ? "border-accent bg-accent text-on-accent" : "border-fg/10 bg-fg/[0.03] hover:border-accent/60",
           )}
         >
-          {localTimeOf(new Date(iso), "Europe/Berlin")}
+          {localTimeOf(new Date(iso), timeZone)}
         </button>
       ))}
     </div>

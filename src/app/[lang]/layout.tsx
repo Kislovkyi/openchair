@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Footer } from "@/components/site/footer";
+import { SalonTime } from "@/components/salon-time";
 import { Header } from "@/components/site/header";
 import { fontVariables } from "@/lib/fonts";
 import { getDictionary } from "@/lib/i18n";
@@ -47,7 +48,9 @@ export default async function SiteLayout({ children, params }: LayoutProps<"/[la
     <html lang={lang} className={fontVariables}>
       <body className="min-h-dvh">
         <Header locale={lang} dict={dict} salon={salon} />
-        <main id="main">{children}</main>
+        <main id="main">
+          <SalonTime timeZone={salon.settings.timezone}>{children}</SalonTime>
+        </main>
         <Footer dict={dict} salon={salon} />
       </body>
     </html>

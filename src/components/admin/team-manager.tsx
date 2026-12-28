@@ -19,6 +19,7 @@ import {
 } from "@/app/admin/actions/team";
 import { cn } from "@/components/ui/cn";
 import { whatsappUrl } from "@/lib/format";
+import { useSalonTimeZone } from "@/components/salon-time";
 import { formatWhen } from "@/lib/time/format-when";
 import { StaffAvatar } from "@/components/ui/staff-avatar";
 import { PhotoUpload } from "./photo-upload";
@@ -287,6 +288,7 @@ export function TeamManager({ members, today, canEditStaff }: { members: TeamMem
 }
 
 function AffectedList({ list, onDone }: { list: AffectedAppointment[]; onDone: () => void }) {
+  const tz = useSalonTimeZone();
   const [state, setState] = useState<Record<string, string>>({});
   const [pick, setPick] = useState<Record<string, string>>(() => Object.fromEntries(list.map((a) => [a.id, a.alternatives[0]?.staffId ?? ""])));
   const [message, setMessage] = useState("Your stylist is unexpectedly away. Please book a new appointment, we look forward to seeing you!");
@@ -321,7 +323,7 @@ function AffectedList({ list, onDone }: { list: AffectedAppointment[]; onDone: (
       <ul className="flex flex-col gap-3">
         {list.map((a) => (
           <li key={a.id} className={cn("rounded-2xl border border-fg/[0.07] p-4", state[a.id] && "opacity-70")}>
-            <p className="font-semibold">{formatWhen(a.startsAt, "en")}</p>
+            <p className="font-semibold">{formatWhen(a.startsAt, "en", tz)}</p>
             <p className="text-sm text-fg-muted">
               {a.clientName} · {a.services.join(" + ")}
             </p>

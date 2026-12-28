@@ -9,6 +9,7 @@ import { format, localizedPath } from "@/lib/i18n";
 import { formatPhoneDisplay } from "@/lib/format";
 import { getBookingDictionary } from "@/lib/i18n/booking";
 import type { Locale } from "@/lib/i18n/locales";
+import { useSalonTimeZone } from "@/components/salon-time";
 import { formatWhen } from "@/lib/time/format-when";
 import { TimePicker } from "./time-picker";
 
@@ -38,6 +39,7 @@ export function ManageAppointment({
   appointment: Appointment;
 }) {
   const t = getBookingDictionary(locale);
+  const tz = useSalonTimeZone();
   const [appt, setAppt] = useState(appointment);
   const [mode, setMode] = useState<"view" | "cancel" | "move">("view");
   const [newSlot, setNewSlot] = useState<string | null>(null);
@@ -90,7 +92,7 @@ export function ManageAppointment({
         </div>
         <div className="p-6">
           <p className={cn("font-display text-3xl leading-tight sm:text-4xl", appt.status === "cancelled" ? "text-fg-faint line-through" : "text-accent-strong")}>
-            {formatWhen(appt.startsAt, locale)}
+            {formatWhen(appt.startsAt, locale, tz)}
           </p>
           <p className="mt-3 text-lg">{appt.services.join(" + ")}</p>
           <p className="mt-1 text-fg-muted">{appt.staffName}</p>
@@ -157,7 +159,7 @@ export function ManageAppointment({
           />
           <div className="mt-8 flex flex-col gap-3 sm:flex-row">
             <button type="button" onClick={move} disabled={!newSlot || pending} className="btn btn-primary disabled:opacity-40">
-              {newSlot ? format(t.manage.confirmMove, { when: formatWhen(newSlot, locale) }) : t.manage.pickNew}
+              {newSlot ? format(t.manage.confirmMove, { when: formatWhen(newSlot, locale, tz) }) : t.manage.pickNew}
             </button>
             <button type="button" onClick={() => setMode("view")} className="btn btn-ghost">
               {t.back}
