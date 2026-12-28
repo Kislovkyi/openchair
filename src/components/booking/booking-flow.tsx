@@ -10,7 +10,9 @@ import { formatDuration, formatEuro, formatPhoneDisplay, formatPrice } from "@/l
 import { format, getDictionary, localizedPath } from "@/lib/i18n";
 import { getBookingDictionary } from "@/lib/i18n/booking";
 import { t as tr, type Locale, type Translated } from "@/lib/i18n/locales";
+import { useSalonTimeZone } from "@/components/salon-time";
 import { formatWhen } from "@/lib/time/format-when";
+import { localTimeOf } from "@/lib/time/local";
 import { TimePicker } from "./time-picker";
 
 export type FlowService = {
@@ -49,6 +51,7 @@ export function BookingFlow({
   cancellationPolicy: Translated | null;
 }) {
   const t = getBookingDictionary(locale);
+  const tz = useSalonTimeZone();
   const dict = getDictionary(locale);
   const allServices = useMemo(() => categories.flatMap((c) => c.services), [categories]);
   const initialService = allServices.find((s) => s.slug === initialServiceSlug);
@@ -173,7 +176,7 @@ export function BookingFlow({
         <h1 className="heading-lg mt-8">{requested ? t.done.requestedTitle : t.done.title}</h1>
         <p className="mt-4 text-lg text-fg-muted">{format(requested ? t.done.requestedLead : t.done.lead, { email: result.email })}</p>
         <div className="card mt-10 p-6 text-left">
-          <p className="font-display text-2xl text-accent-strong">{formatWhen(result.startsAt, locale)}</p>
+          <p className="font-display text-2xl text-accent-strong">{formatWhen(result.startsAt, locale, tz)}</p>
           <p className="mt-2 text-fg-muted">
             {selected.map((s) => tr(s.name, locale)).join(" + ")} · {result.staffName}
           </p>
@@ -229,7 +232,7 @@ export function BookingFlow({
           </div>
         )}
         {slot && (
-          <div className="rounded-xl bg-accent/10 px-3 py-2 text-accent-strong">{formatWhen(slot, locale)}</div>
+          <div className="rounded-xl bg-accent/10 px-3 py-2 text-accent-strong">{formatWhen(slot, locale, tz)}</div>
         )}
         {selected.length > 0 && (
           <div className="flex justify-between border-t border-fg/10 pt-4 text-base font-semibold">
@@ -506,7 +509,7 @@ export function BookingFlow({
           <p className="mb-2 flex justify-between text-sm">
             <span className="truncate text-fg-muted">
               {t.service.selected(selected.length)} · {formatDuration(duration, dict)}
-              {slot && ` · ${formatWhen(slot, locale).split(",").slice(-1)[0].trim()}`}
+              {slot && ` · ${localTimeOf(new Date(slot), tz)}`}
             </span>
             <span className="font-semibold text-accent-strong">{priceLabel}</span>
           </p>

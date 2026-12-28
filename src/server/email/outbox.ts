@@ -44,6 +44,7 @@ export async function loadSalonInfo(db: DbOrTx): Promise<SalonInfo> {
     phone: settings?.phone ? settings.phone.replace(/^\+49/, "0") : null,
     mapsUrl: settings?.googleMapsUrl ?? null,
     policy: settings?.cancellationPolicy ?? null,
+    timeZone: settings?.timezone ?? "UTC",
   };
 }
 

@@ -1,6 +1,7 @@
 import { desc } from "drizzle-orm";
 import { OutboxList } from "@/components/admin/outbox-list";
 import { PageHeader } from "@/components/admin/ui";
+import { getSettings } from "@/server/admin/data";
 import { requireUser } from "@/server/auth/session";
 import { db } from "@/server/db/client";
 import * as s from "@/server/db/schema";
@@ -13,7 +14,8 @@ export const metadata = { title: "E-Mails" };
 export default async function OutboxPage() {
   await requireUser("audit.view");
   const rows = await db.select().from(s.emailOutbox).orderBy(desc(s.emailOutbox.createdAt)).limit(150);
-  const fmt = new Intl.DateTimeFormat("en-GB", { dateStyle: "short", timeStyle: "short", timeZone: "Europe/Berlin" });
+  const { timezone } = await getSettings();
+  const fmt = new Intl.DateTimeFormat("en-GB", { dateStyle: "short", timeStyle: "short", timeZone: timezone });
   return (
     <>
       <PageHeader title="E-Mails" subtitle="Every message the system sent. Open one to preview it." />

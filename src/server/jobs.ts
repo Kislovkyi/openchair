@@ -11,7 +11,9 @@ import * as s from "@/server/db/schema";
 
 /** Applies scheduled price-list changes whose effective date has arrived. Returns the number applied. */
 export async function applyPriceChanges(db: Database, now = new Date()) {
-  const today = localDateOf(now, "Europe/Berlin");
+  const [settings] = await db.select({ timezone: s.settings.timezone }).from(s.settings).limit(1);
+  if (!settings) return 0; // the salon has not been set up yet
+  const today = localDateOf(now, settings.timezone);
   const due = await db
     .select()
     .from(s.servicePriceChanges)

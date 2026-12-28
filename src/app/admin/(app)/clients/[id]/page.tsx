@@ -6,7 +6,7 @@ import { ActionForm } from "@/components/admin/action-form";
 import { Field, PageHeader, StatusBadge } from "@/components/admin/ui";
 import { formatPhoneDisplay } from "@/lib/format";
 import { formatWhen } from "@/lib/time/format-when";
-import { getClientDetail } from "@/server/admin/data";
+import { getClientDetail, getSettings } from "@/server/admin/data";
 import { can, requireUser } from "@/server/auth/session";
 
 /** Per-user, per-request page: navigations show the (app)/loading skeleton instead of a prerendered shell. */
@@ -17,7 +17,7 @@ export const metadata = { title: "Client" };
 export default async function ClientPage({ params }: PageProps<"/admin/clients/[id]">) {
   const user = await requireUser("clients.view_contact");
   const { id } = await params;
-  const data = await getClientDetail(id);
+  const [data, { timezone }] = await Promise.all([getClientDetail(id), getSettings()]);
   if (!data) notFound();
   const { client: c, history } = data;
   const editable = can(user, "clients.manage");
@@ -28,7 +28,7 @@ export default async function ClientPage({ params }: PageProps<"/admin/clients/[
         title={[c.firstName, c.lastName].filter(Boolean).join(" ")}
         subtitle={
           <>
-            Client since {new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric" }).format(c.createdAt)} ·{" "}
+            Client since {new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: timezone }).format(c.createdAt)} ·{" "}
             {history.filter((h) => h.status === "completed").length} visits, {history.filter((h) => h.status === "no_show").length} no-shows
           </>
         }
@@ -70,7 +70,7 @@ export default async function ClientPage({ params }: PageProps<"/admin/clients/[
             {history.map((h) => (
               <li key={h.id} className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
                 <span className="min-w-0">
-                  <span className="block">{formatWhen(h.startsAt, "en")}</span>
+                  <span className="block">{formatWhen(h.startsAt, "en", timezone)}</span>
                   <span className="block truncate text-xs text-fg-muted">{h.services.join(" + ")} · {h.staffName}</span>
                 </span>
                 <span className="flex shrink-0 flex-col items-end gap-1">

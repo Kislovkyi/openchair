@@ -1,5 +1,6 @@
 import { desc, eq } from "drizzle-orm";
 import { PageHeader } from "@/components/admin/ui";
+import { getSettings } from "@/server/admin/data";
 import { requireUser } from "@/server/auth/session";
 import { db } from "@/server/db/client";
 import * as s from "@/server/db/schema";
@@ -45,7 +46,8 @@ export default async function JournalPage() {
     .leftJoin(s.clients, eq(s.clients.id, s.auditLog.actorClientId))
     .orderBy(desc(s.auditLog.occurredAt))
     .limit(250);
-  const fmt = new Intl.DateTimeFormat("en-GB", { dateStyle: "short", timeStyle: "medium", timeZone: "Europe/Berlin" });
+  const { timezone } = await getSettings();
+  const fmt = new Intl.DateTimeFormat("en-GB", { dateStyle: "short", timeStyle: "medium", timeZone: timezone });
   return (
     <>
       <PageHeader title="Activity" subtitle="Who changed what, and when. The last 250 entries." />

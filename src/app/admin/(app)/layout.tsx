@@ -1,5 +1,7 @@
 import { Suspense } from "react";
+import { SalonTime } from "@/components/salon-time";
 import { AdminShell, type NavKey } from "@/components/admin/shell";
+import { getSettings } from "@/server/admin/data";
 import { can, requireUser } from "@/server/auth/session";
 
 /** Everything below reads the session and live data, so it streams behind this boundary. */
@@ -20,9 +22,12 @@ async function Frame({ children }: { children: React.ReactNode }) {
   if (can(user, "settings.manage")) allowed.push("settings");
   if (can(user, "audit.view")) allowed.push("outbox", "audit");
   if (can(user, "staff.manage")) allowed.push("users");
+  const { timezone } = await getSettings();
   return (
+    <SalonTime timeZone={timezone}>
     <AdminShell allowed={allowed} user={{ name: user.name, role: user.role }}>
       {children}
     </AdminShell>
+    </SalonTime>
   );
 }

@@ -4,6 +4,7 @@ import { TeamManager, type TeamMember } from "@/components/admin/team-manager";
 import { PageHeader } from "@/components/admin/ui";
 import type { Translated } from "@/lib/i18n/locales";
 import { localDateOf } from "@/lib/time/local";
+import { getSettings } from "@/server/admin/data";
 import { can, requireUser } from "@/server/auth/session";
 import { db } from "@/server/db/client";
 import * as s from "@/server/db/schema";
@@ -13,12 +14,12 @@ export const instant = false;
 
 export const metadata = { title: "Team" };
 const SHORT = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-const TZ = "Europe/Berlin";
 
 export default async function TeamPage() {
   const user = await requireUser();
   if (!can(user, "schedules.manage") && !can(user, "absences.manage")) redirect("/admin?denied=1");
-  const today = localDateOf(new Date(), TZ);
+  const { timezone } = await getSettings();
+  const today = localDateOf(new Date(), timezone);
   const now = new Date();
   const [staff, schedules, absences, upcoming] = await Promise.all([
     db.select().from(s.staff).where(isNull(s.staff.archivedAt)).orderBy(asc(s.staff.sortOrder)),
@@ -31,7 +32,7 @@ export default async function TeamPage() {
       .groupBy(s.appointments.staffId),
   ]);
 
-  const fmt = (d: Date) => new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: TZ }).format(d);
+  const fmt = (d: Date) => new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: timezone }).format(d);
   const members: TeamMember[] = staff.map((m) => {
     const rows = schedules.filter((r) => r.staffId === m.id);
     const days = [1, 2, 3, 4, 5, 6, 7].map((weekday) => {

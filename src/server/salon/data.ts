@@ -7,7 +7,6 @@ import { asc, gte, isNull } from "drizzle-orm";
 import { cacheLife, cacheTag } from "next/cache";
 import { db } from "@/server/db/client";
 import * as s from "@/server/db/schema";
-import { localDateOf } from "@/lib/time/local";
 
 export const SALON_TAG = "salon";
 
@@ -70,9 +69,5 @@ export async function getUpcomingExceptions(today: string) {
     .where(gte(s.calendarExceptions.date, today))
     .orderBy(asc(s.calendarExceptions.date))
     .limit(30);
-}
-
-export function todayInSalon(timezone = "Europe/Berlin", now = new Date()) {
-  return localDateOf(now, timezone);
 }
 

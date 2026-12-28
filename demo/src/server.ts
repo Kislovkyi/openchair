@@ -10,7 +10,7 @@ import { GET as availability } from "@/app/api/availability/route";
 import { GET as calendarFile } from "@/app/api/ics/[token]/route";
 import type { Locale } from "@/lib/i18n/locales";
 import { addDays, localDateOf, localTimeOf } from "@/lib/time/local";
-import { getCatalog, getDayBoard, getWeekOverview } from "@/server/admin/data";
+import { getCatalog, getDayBoard, getSettings, getWeekOverview } from "@/server/admin/data";
 import { manageProps } from "@/server/booking/manage-props";
 import { getAvailability } from "@/server/booking/load";
 import * as schema from "@/server/db/schema";
@@ -69,7 +69,7 @@ export async function openSalon() {
   const { services, staff } = await seedSalon(db, { years: [year, year + 1] });
   await seedDemoBookings(db, { services, staff, days: [0, 5] });
 
-  const timezone = "Europe/Berlin";
+  const { timezone } = await getSettings();
   const tomorrow = addDays(localDateOf(new Date(), timezone), 1);
   const cut = services.find((s) => s.slug === "short-cut")!.id;
   const offers = await Promise.all(

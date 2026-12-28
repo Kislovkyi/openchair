@@ -6,6 +6,7 @@ import { after } from "next/server";
 import { z } from "zod";
 import type { Translated } from "@/lib/i18n/locales";
 import { addDays, localDateOf, zonedInstant } from "@/lib/time/local";
+import { getSettings } from "@/server/admin/data";
 import { audit } from "@/server/audit";
 import { can, requireUser } from "@/server/auth/session";
 import { computeAvailability } from "@/server/booking/availability";
@@ -17,7 +18,6 @@ import { processOutbox } from "@/server/email/outbox";
 import { deleteMedia, saveStaffPortrait } from "@/server/media";
 import { SALON_TAG } from "@/server/salon/data";
 
-const TZ = "Europe/Berlin";
 type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
 function slugify(v: string) {
@@ -56,10 +56,10 @@ export async function saveStaff(raw: StaffInput): Promise<Result> {
       .values({ ...values, slug: `${slugify(d.displayName)}-${Math.random().toString(36).slice(2, 5)}`, sortOrder: 99 })
       .returning();
     // new colleague: same opening hours as the salon by default, editable afterwards
-    const hours = await db.select().from(s.openingHours);
+    const [hours, { timezone }] = await Promise.all([db.select().from(s.openingHours), getSettings()]);
     if (hours.length) {
       await db.insert(s.staffSchedules).values(
-        hours.map((h) => ({ staffId: created.id, weekday: h.weekday, startsAt: h.opensAt, endsAt: h.closesAt, validFrom: d.bookableFrom || localDateOf(new Date(), TZ) })),
+        hours.map((h) => ({ staffId: created.id, weekday: h.weekday, startsAt: h.opensAt, endsAt: h.closesAt, validFrom: d.bookableFrom || localDateOf(new Date(), timezone) })),
       );
     }
     await audit(db, { type: "user", userId: user.id }, "staff.created", { type: "staff", id: created.id });
@@ -185,10 +185,11 @@ async function affectedAppointments(staffId: string, from: Date, to: Date): Prom
     )
     .orderBy(asc(s.appointments.startsAt));
   const staff = await db.select().from(s.staff).where(isNull(s.staff.archivedAt));
+  const { timezone } = await getSettings();
   const result: AffectedAppointment[] = [];
   for (const { a, c } of rows) {
     const items = await db.select().from(s.appointmentItems).where(eq(s.appointmentItems.appointmentId, a.id)).orderBy(asc(s.appointmentItems.position));
-    const date = localDateOf(a.startsAt, TZ);
+    const date = localDateOf(a.startsAt, timezone);
     let alternatives: { staffId: string; name: string }[] = [];
     try {
       const input = await loadAvailabilityInput(db, { serviceIds: items.map((i) => i.serviceId), staffId: null, fromDate: date, toDate: date, channel: "staff" });
@@ -231,8 +232,9 @@ export async function addAbsence(raw: AbsenceInput): Promise<Result<{ affected: 
   const parsed = absenceInput.safeParse(raw);
   if (!parsed.success) return { ok: false, error: "Please check the period." };
   const d = parsed.data;
-  const start = zonedInstant(d.startDate, d.allDay ? "00:00" : d.startTime || "00:00", TZ);
-  const end = d.allDay ? zonedInstant(addDays(d.endDate, 1), "00:00", TZ) : zonedInstant(d.endDate, d.endTime || "23:59", TZ);
+  const { timezone } = await getSettings();
+  const start = zonedInstant(d.startDate, d.allDay ? "00:00" : d.startTime || "00:00", timezone);
+  const end = d.allDay ? zonedInstant(addDays(d.endDate, 1), "00:00", timezone) : zonedInstant(d.endDate, d.endTime || "23:59", timezone);
   if (end <= start) return { ok: false, error: "The end must be after the start." };
   const [absence] = await db
     .insert(s.staffAbsences)
