@@ -11,6 +11,14 @@ import { db } from "@/server/db/client";
 import * as s from "@/server/db/schema";
 import { SALON_TAG } from "@/server/salon/data";
 
+function isTimeZone(zone: string) {
+  try {
+    return Boolean(new Intl.DateTimeFormat("en", { timeZone: zone }));
+  } catch {
+    return false;
+  }
+}
+
 const num = (min: number, max: number) => z.coerce.number().int().min(min).max(max);
 
 export async function saveBookingRules(_prev: FormState, form: FormData): Promise<FormState> {
@@ -54,6 +62,7 @@ export async function saveSalonData(_prev: FormState, form: FormData): Promise<F
       street: z.string().trim().max(120),
       postalCode: z.string().trim().max(10),
       city: z.string().trim().max(60),
+      timezone: z.string().refine(isTimeZone),
       instagramUrl: z.union([z.url(), z.literal("")]),
       googleMapsUrl: z.union([z.url(), z.literal("")]),
       googleReviewUrl: z.union([z.url(), z.literal("")]),

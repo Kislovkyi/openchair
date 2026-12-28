@@ -15,6 +15,11 @@ import * as s from "@/server/db/schema";
 export const instant = false;
 
 export const metadata = { title: "Settings" };
+// The selects on this page have a key, because React resets a form after its action, and a select
+// goes back to the value it was created with. Saving a second time would undo the first.
+
+/** The one that is set may have an old name that the list does not have. */
+const timeZones = (current: string) => [...new Set([current, ...Intl.supportedValuesOf("timeZone")])].sort();
 const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
 export default async function SettingsPage() {
@@ -36,7 +41,7 @@ export default async function SettingsPage() {
           <ActionForm action={saveBookingRules} className="mt-5">
             <div className="grid grid-cols-2 gap-3">
               <Field label="Slot length (min)">
-                <select name="slotStepMinutes" defaultValue={settings.slotStepMinutes} className="input">
+                <select key={settings.slotStepMinutes} name="slotStepMinutes" defaultValue={settings.slotStepMinutes} className="input">
                   {[5, 10, 15, 20, 30, 60].map((v) => <option key={v} value={v}>{v}</option>)}
                 </select>
               </Field>
@@ -48,7 +53,7 @@ export default async function SettingsPage() {
               <Field label="Reminder (hours before)"><input name="reminderHoursBefore" type="number" defaultValue={settings.reminderHoursBefore} className="input" /></Field>
               <Field label="Undo window (sec)" hint="Pause before clients are notified"><input name="notificationDelaySeconds" type="number" defaultValue={settings.notificationDelaySeconds} className="input" /></Field>
               <Field label="“Anyone” goes to" className="col-span-2">
-                <select name="anyStaffStrategy" defaultValue={settings.anyStaffStrategy} className="input">
+                <select key={settings.anyStaffStrategy} name="anyStaffStrategy" defaultValue={settings.anyStaffStrategy} className="input">
                   <option value="balanced">whoever has the least to do</option>
                   <option value="first_free">the first free person in team order</option>
                 </select>
@@ -133,6 +138,11 @@ export default async function SettingsPage() {
                   <input name="postalCode" defaultValue={settings.postalCode ?? ""} className="input w-24" />
                   <input name="city" defaultValue={settings.city ?? ""} className="input" />
                 </div>
+              </Field>
+              <Field label="Time zone" hint="Opening hours and all times are meant in it">
+                <select key={settings.timezone} name="timezone" defaultValue={settings.timezone} className="input">
+                  {timeZones(settings.timezone).map((zone) => <option key={zone}>{zone}</option>)}
+                </select>
               </Field>
               <Field label="Instagram link"><input name="instagramUrl" defaultValue={settings.instagramUrl ?? ""} className="input" /></Field>
               <Field label="Map link"><input name="googleMapsUrl" defaultValue={settings.googleMapsUrl ?? ""} className="input" /></Field>
