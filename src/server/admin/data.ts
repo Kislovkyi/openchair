@@ -86,7 +86,14 @@ export async function getDayBoard(date: string) {
       photoUrl: m.photoUrl,
       userId: m.userId,
       windows: windows.map((w) => ({ start: w.start.toISOString(), end: w.end.toISOString() })),
-      absences: away.map((a) => ({ id: a.id, kind: a.kind, start: a.startsAt.toISOString(), end: a.endsAt.toISOString(), note: a.note })),
+      // only the part on this day: the calendar shows the time and not the date
+      absences: away.map((a) => ({
+        id: a.id,
+        kind: a.kind,
+        start: (a.startsAt < dayStart ? dayStart : a.startsAt).toISOString(),
+        end: (a.endsAt > dayEnd ? dayEnd : a.endsAt).toISOString(),
+        note: a.note,
+      })),
     };
   });
 
