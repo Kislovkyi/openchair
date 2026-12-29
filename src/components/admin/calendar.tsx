@@ -4,6 +4,7 @@ import { CalendarDays, ChevronLeft, ChevronRight, Columns3, List, MessageSquareT
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/components/ui/cn";
 import { StaffAvatar } from "@/components/ui/staff-avatar";
+import { counted } from "@/lib/format";
 import { addDays, localDateOf, localTimeOf, timeToMinutes } from "@/lib/time/local";
 import type { Board, BoardAppointment, WeekDay } from "@/server/admin/data";
 import { AppointmentSheet } from "./appointment-sheet";
@@ -229,7 +230,7 @@ export function DayCalendar({
       <div className="flex items-baseline justify-between gap-3 px-4 pt-4 pb-2 sm:px-6">
         <h1 className="font-display text-2xl capitalize">{dayTitle}</h1>
         <p className="shrink-0 text-sm text-fg-faint">
-          {stale ? "…" : board.closed ? `Closed${board.closedLabel ? ` · ${board.closedLabel.en}` : ""}` : `${count} ${count === 1 ? "appointment" : "appointments"}`}
+          {stale ? "…" : board.closed ? `Closed${board.closedLabel ? ` · ${board.closedLabel.en}` : ""}` : counted(count, "appointment")}
         </p>
       </div>
 
@@ -335,7 +336,7 @@ function WeekStrip({ week, date, today, staffFilter, onPick }: { week: WeekDay[]
               type="button"
               onClick={() => onPick(d.date)}
               aria-pressed={selected}
-              aria-label={`${d.date}${d.closed ? ", closed" : `, ${n} appointments`}`}
+              aria-label={`${d.date}${d.closed ? ", closed" : `, ${counted(n, "appointment")}`}`}
               className={cn(
                 "flex flex-col items-center gap-0.5 rounded-2xl py-1.5 transition-colors",
                 selected ? "bg-accent text-on-accent" : "hover:bg-fg/[0.05]",

@@ -39,6 +39,11 @@ export function formatDuration(minutes: number, dict: Dictionary): string {
   return `${h} ${dict.services.hours} ${m} ${dict.services.minutes}`;
 }
 
+/** "1 visit", "2 visits". The staff area is only in English, so this is all the grammar it needs. */
+export function counted(n: number, one: string, many = `${one}s`): string {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
 /** Large German cities have a two-digit area code, mobile networks and the rest three or more. */
 const TWO_DIGIT_AREA = /^(30|40|69|89)/;
 

@@ -18,7 +18,7 @@ import {
   type StaffInput,
 } from "@/app/admin/actions/team";
 import { cn } from "@/components/ui/cn";
-import { whatsappUrl } from "@/lib/format";
+import { counted, whatsappUrl } from "@/lib/format";
 import { useSalonTimeZone } from "@/components/salon-time";
 import { formatWhen } from "@/lib/time/format-when";
 import { StaffAvatar } from "@/components/ui/staff-avatar";
@@ -306,7 +306,7 @@ function AffectedList({ list, onDone }: { list: AffectedAppointment[]; onDone: (
 
   return (
     <div className="flex flex-col gap-5">
-      <Notice>{list.length} Appointment{list.length === 1 ? "" : "e"} affected. Hand them to a colleague or cancel them with a message.</Notice>
+      <Notice>{counted(list.length, "appointment")} affected. Hand over to a colleague or cancel with a message.</Notice>
       <Field label="Message when cancelling">
         <textarea rows={2} value={message} onChange={(e) => setMessage(e.target.value)} className="input h-auto py-2.5" />
       </Field>

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { archiveService, cancelPriceChange, saveService, type ServiceInput } from "@/app/admin/actions/services";
 import { cn } from "@/components/ui/cn";
-import { formatDuration, formatPrice } from "@/lib/format";
+import { counted, formatDuration, formatPrice } from "@/lib/format";
 import { getDictionary } from "@/lib/i18n";
 import { Field, Notice, Sheet } from "./ui";
 
@@ -115,7 +115,7 @@ export function ServicesManager({
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-medium">{s.name.en}</p>
                     <p className="truncate text-xs text-fg-muted">
-                      {formatDuration(s.durationMinutes, dict)} · {MODE[s.bookingMode]} · {s.staffIds.length} people
+                      {formatDuration(s.durationMinutes, dict)} · {MODE[s.bookingMode]} · {counted(s.staffIds.length, "person", "people")}
                       {!s.isActive && " · not in online booking"}
                     </p>
                     {s.pendingChange && (
