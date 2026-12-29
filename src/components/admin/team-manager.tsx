@@ -22,6 +22,7 @@ import { counted, whatsappUrl } from "@/lib/format";
 import { useSalonTimeZone } from "@/components/salon-time";
 import { formatWhen } from "@/lib/time/format-when";
 import { StaffAvatar } from "@/components/ui/staff-avatar";
+import { cancelAllQuestion, cancelledText } from "./affected";
 import { PhotoUpload } from "./photo-upload";
 import { Field, Notice, Sheet } from "./ui";
 
@@ -289,20 +290,37 @@ export function TeamManager({ members, today, canEditStaff }: { members: TeamMem
 
 function AffectedList({ list, onDone }: { list: AffectedAppointment[]; onDone: () => void }) {
   const tz = useSalonTimeZone();
-  const [state, setState] = useState<Record<string, string>>({});
+  const [done, setDone] = useState<Record<string, { text: string; cancelled: boolean }>>({});
+  const [errors, setErrors] = useState<Record<string, string>>({});
   const [pick, setPick] = useState<Record<string, string>>(() => Object.fromEntries(list.map((a) => [a.id, a.alternatives[0]?.staffId ?? ""])));
   const [message, setMessage] = useState("Your stylist is unexpectedly away. Please book a new appointment, we look forward to seeing you!");
   const [pending, startTransition] = useTransition();
 
   if (!list.length) return <Notice kind="ok">No appointments affected. All done.</Notice>;
-  const open = list.filter((a) => !state[a.id]);
+  const open = list.filter((a) => !done[a.id]);
 
-  const handle = (id: string, fn: () => Promise<{ ok: boolean; error?: string }>, label: string) =>
+  const handle = (id: string, fn: () => Promise<{ ok: boolean; error?: string }>, result: { text: string; cancelled: boolean }) =>
     startTransition(async () => {
       const res = await fn();
-      setState((s) => ({ ...s, [id]: res.ok ? label : `Error: ${res.error}` }));
+      // what failed stays open, so that it can be tried again or solved in another way
+      setErrors((e) => ({ ...e, [id]: res.ok ? "" : (res.error ?? "Something went wrong.") }));
+      if (res.ok) setDone((d) => ({ ...d, [id]: result }));
       onDone();
     });
+  const cancel = (a: AffectedAppointment) => handle(a.id, () => cancelForAbsence(a.id, message, a.hasEmail), { text: cancelledText(a), cancelled: true });
+  const handOver = (a: AffectedAppointment) => {
+    const colleague = a.alternatives.find((x) => x.staffId === pick[a.id])?.name;
+    handle(a.id, () => reassignAppointment(a.id, pick[a.id], a.hasEmail), { text: `Handed to ${colleague}${a.hasEmail ? ", client told" : ""}`, cancelled: false });
+  };
+
+  /** For clients the system cannot write to. Still there after cancelling, because then it is needed most. */
+  const whatsapp = (a: AffectedAppointment) =>
+    !a.hasEmail &&
+    a.phone && (
+      <a href={whatsappUrl(a.phone, `Hi ${a.clientName.split(" ")[0]}, ${message}`)} target="_blank" rel="noopener noreferrer" className="btn btn-ghost h-10 px-3 text-sm">
+        <MessageCircle className="size-4" /> WhatsApp
+      </a>
+    );
 
   return (
     <div className="flex flex-col gap-5">
@@ -314,7 +332,7 @@ function AffectedList({ list, onDone }: { list: AffectedAppointment[]; onDone: (
         <button
           type="button"
           disabled={pending}
-          onClick={() => confirm(`Cancel all ${open.length} open appointments and tell the clients?`) && open.forEach((a) => handle(a.id, () => cancelForAbsence(a.id, message, true), "Cancelled, client told"))}
+          onClick={() => confirm(cancelAllQuestion(open)) && open.forEach(cancel)}
           className="btn btn-ghost h-10 self-start text-sm text-danger"
         >
           Cancel all open ones
@@ -322,15 +340,23 @@ function AffectedList({ list, onDone }: { list: AffectedAppointment[]; onDone: (
       )}
       <ul className="flex flex-col gap-3">
         {list.map((a) => (
-          <li key={a.id} className={cn("rounded-2xl border border-fg/[0.07] p-4", state[a.id] && "opacity-70")}>
+          <li key={a.id} className={cn("rounded-2xl border border-fg/[0.07] p-4", done[a.id] && "opacity-70")}>
             <p className="font-semibold">{formatWhen(a.startsAt, "en", tz)}</p>
             <p className="text-sm text-fg-muted">
               {a.clientName} · {a.services.join(" + ")}
             </p>
-            {state[a.id] ? (
-              <p className="mt-2 flex items-center gap-2 text-sm text-success">
-                <Check className="size-4" /> {state[a.id]}
+            {errors[a.id] && (
+              <p role="alert" className="mt-2 text-sm text-danger">
+                {errors[a.id]}
               </p>
+            )}
+            {done[a.id] ? (
+              <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
+                <p className="flex items-center gap-2 text-sm text-success">
+                  <Check className="size-4 shrink-0" /> {done[a.id].text}
+                </p>
+                {done[a.id].cancelled && whatsapp(a)}
+              </div>
             ) : (
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 {a.alternatives.length > 0 ? (
@@ -345,7 +371,7 @@ function AffectedList({ list, onDone }: { list: AffectedAppointment[]; onDone: (
                     <button
                       type="button"
                       disabled={pending}
-                      onClick={() => handle(a.id, () => reassignAppointment(a.id, pick[a.id], a.hasEmail), `Handed to ${a.alternatives.find((x) => x.staffId === pick[a.id])?.name}${a.hasEmail ? " , client told" : ""}`)}
+                      onClick={() => handOver(a)}
                       className="btn btn-primary h-10 px-4 text-sm"
                     >
                       Hand over
@@ -354,14 +380,10 @@ function AffectedList({ list, onDone }: { list: AffectedAppointment[]; onDone: (
                 ) : (
                   <span className="text-sm text-fg-faint">Nobody is free at that time.</span>
                 )}
-                <button type="button" disabled={pending} onClick={() => handle(a.id, () => cancelForAbsence(a.id, message, a.hasEmail), a.hasEmail ? "Cancelled, client told" : "Cancelled")} className="btn btn-ghost h-10 px-4 text-sm text-danger">
+                <button type="button" disabled={pending} onClick={() => cancel(a)} className="btn btn-ghost h-10 px-4 text-sm text-danger">
                   Cancel
                 </button>
-                {!a.hasEmail && a.phone && (
-                  <a href={whatsappUrl(a.phone, `Hi ${a.clientName.split(" ")[0]}, ${message}`)} target="_blank" rel="noopener noreferrer" className="btn btn-ghost h-10 px-3 text-sm">
-                    <MessageCircle className="size-4" /> WhatsApp
-                  </a>
-                )}
+                {whatsapp(a)}
               </div>
             )}
           </li>
