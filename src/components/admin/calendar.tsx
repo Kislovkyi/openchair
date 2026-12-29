@@ -586,15 +586,20 @@ function Timeline({
               onClick={(e) => clickColumn(m.id, e)}
             >
               <OffHours windows={m.windows} startMin={startMin} endMin={endMin} toMin={minutesOf} />
-              {m.absences.map((a) => (
-                <div
-                  key={a.id}
-                  className="pointer-events-none absolute inset-x-1 flex items-start justify-center rounded-lg border border-danger/30 bg-danger/10 pt-2 text-xs font-semibold text-danger"
-                  style={{ top: Math.max(0, top(a.start)), height: Math.max(24, Math.min(height, top(a.end)) - Math.max(0, top(a.start))) }}
-                >
-                  {ABSENCE[a.kind] ?? "Away"}
-                </div>
-              ))}
+              {m.absences.map((a) => {
+                const from = Math.max(startMin, minutesOf(a.start));
+                const to = Math.min(endMin, minutesOf(a.end) || 24 * 60);
+                if (to <= from) return null; // before or after the hours that are shown
+                return (
+                  <div
+                    key={a.id}
+                    className="pointer-events-none absolute inset-x-1 flex items-start justify-center rounded-lg border border-danger/30 bg-danger/10 pt-1 text-xs font-semibold text-danger"
+                    style={{ top: (from - startMin) * PX_PER_MIN, height: (to - from) * PX_PER_MIN }}
+                  >
+                    {ABSENCE[a.kind] ?? "Away"}
+                  </div>
+                );
+              })}
               {board.appointments
                 .filter((a) => a.staffId === m.id)
                 .map((a) => (
