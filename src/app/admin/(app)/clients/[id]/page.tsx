@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { anonymizeClient, saveClient } from "@/app/admin/actions/clients";
 import { ActionForm } from "@/components/admin/action-form";
 import { Field, PageHeader, StatusBadge } from "@/components/admin/ui";
-import { formatPhoneDisplay } from "@/lib/format";
+import { counted, formatPhoneDisplay } from "@/lib/format";
 import { formatWhen } from "@/lib/time/format-when";
 import { getClientDetail, getSettings } from "@/server/admin/data";
 import { can, requireUser } from "@/server/auth/session";
@@ -29,7 +29,7 @@ export default async function ClientPage({ params }: PageProps<"/admin/clients/[
         subtitle={
           <>
             Client since {new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: timezone }).format(c.createdAt)} ·{" "}
-            {history.filter((h) => h.status === "completed").length} visits, {history.filter((h) => h.status === "no_show").length} no-shows
+            {counted(history.filter((h) => h.status === "completed").length, "visit")}, {counted(history.filter((h) => h.status === "no_show").length, "no-show")}
           </>
         }
         actions={<Link href="/admin/clients" className="btn btn-ghost h-10 text-sm">All clients</Link>}

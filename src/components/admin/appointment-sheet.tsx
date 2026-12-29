@@ -12,7 +12,7 @@ import {
   type LoadedAppointment,
 } from "@/app/admin/actions/appointments";
 import { cn } from "@/components/ui/cn";
-import { formatEuro, formatPhoneDisplay, whatsappUrl } from "@/lib/format";
+import { counted, formatEuro, formatPhoneDisplay, whatsappUrl } from "@/lib/format";
 import { useSalonTimeZone } from "@/components/salon-time";
 import { formatWhen } from "@/lib/time/format-when";
 import { localDateOf, localTimeOf, zonedInstant } from "@/lib/time/local";
@@ -182,7 +182,7 @@ export function AppointmentSheet({ id, onClose, catalog, onChanged }: { id: stri
               </Link>
             </div>
             <p className="mt-1 text-xs text-fg-faint">
-              {data.client.visits} visit{data.client.visits === 1 ? "" : "s"} · {data.client.noShows} no-shows
+              {counted(data.client.visits, "visit")} · {counted(data.client.noShows, "no-show")}
               {data.client.isBlocked && <span className="text-danger"> (blocked)</span>}
             </p>
             <div className="mt-3 flex flex-wrap gap-2">

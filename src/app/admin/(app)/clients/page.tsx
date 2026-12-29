@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { PageHeader } from "@/components/admin/ui";
-import { formatPhoneDisplay } from "@/lib/format";
+import { counted, formatPhoneDisplay } from "@/lib/format";
 import { listClients } from "@/server/admin/data";
 import { requireUser } from "@/server/auth/session";
 
@@ -41,7 +41,7 @@ export default async function ClientsPage({ searchParams }: PageProps<"/admin/cl
                 <span className="block truncate text-xs text-fg-muted">{[c.phone && formatPhoneDisplay(c.phone), c.email].filter(Boolean).join(" · ") || "—"}</span>
               </span>
               <span className="hidden shrink-0 text-right text-xs text-fg-muted sm:block">
-                {visits} visits{noShows ? ` · ${noShows} no-show${noShows === 1 ? "" : "s"}` : ""}
+                {counted(visits, "visit")}{noShows ? ` · ${counted(noShows, "no-show")}` : ""}
                 {upcoming ? <span className="block text-accent-strong">{upcoming} planned</span> : null}
               </span>
             </Link>
