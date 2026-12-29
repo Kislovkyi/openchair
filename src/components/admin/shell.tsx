@@ -50,9 +50,9 @@ export function AdminShell({ allowed, user, children }: { allowed: NavKey[]; use
   const secondary = items.slice(3);
 
   return (
-    <div className="min-h-dvh lg:grid lg:grid-cols-[15rem_1fr]">
+    <div className="min-h-dvh lg:grid lg:grid-cols-[15rem_1fr] print:block print:min-h-0">
       {/* Desktop sidebar */}
-      <aside className="sticky top-0 hidden h-dvh flex-col bg-jar lg:flex">
+      <aside className="sticky top-0 hidden h-dvh flex-col bg-jar lg:flex print:hidden">
         <Link href="/admin" className="px-6 py-6 text-white">
           <Wordmark />
         </Link>
@@ -95,12 +95,12 @@ export function AdminShell({ allowed, user, children }: { allowed: NavKey[]; use
         </div>
       </aside>
 
-      <div className="min-w-0 pb-[calc(4.5rem+env(safe-area-inset-bottom))] lg:pb-0">{children}</div>
+      <div className="min-w-0 pb-[calc(4.5rem+env(safe-area-inset-bottom))] lg:pb-0 print:pb-0">{children}</div>
 
       {/* Mobile tab bar */}
       <nav
         aria-label="Salon"
-        className="fixed inset-x-0 bottom-0 z-40 grid border-t border-fg/10 bg-page/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 grid border-t border-fg/10 bg-page/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden print:hidden"
         style={{ gridTemplateColumns: `repeat(${primary.length + 1}, minmax(0, 1fr))` }}
       >
         {primary.map((n) => (

@@ -47,3 +47,27 @@ test("a client can move and cancel through the link", async ({ page }) => {
   await expect(phone.locator('[role="status"]')).toContainText("cancelled");
   await expect(page.frameLocator("#salon iframe").locator("[data-appt]:visible", { hasText: /Nora Winter|Jonas Adler/ })).toHaveCount(0);
 });
+
+test("the day fits on one sheet of paper", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#race")).toBeEnabled({ timeout: 60_000 });
+  const salon = page.frameLocator("#salon iframe");
+  const all = await salon.locator("[data-appt]:visible").count();
+  expect(all).toBeGreaterThan(5);
+
+  // the same as in a print dialog: A4 or Letter turned to the side, without the margins of 10 mm
+  await page.emulateMedia({ media: "print" });
+  const paper = (mm: number) => (mm / 25.4) * 96;
+  for (const [width, height] of [[277, 190], [259, 196]]) {
+    await page.locator("#salon iframe").evaluate((frame, w) => (frame.style.width = `${w}mm`), width);
+    const sheet = await salon.locator("html").evaluate((html) => ({ width: html.scrollWidth, height: html.querySelector("#root")!.scrollHeight }));
+    expect(sheet.width).toBeLessThanOrEqual(paper(width) + 1);
+    expect(sheet.height).toBeLessThanOrEqual(paper(height));
+
+    await expect(salon.locator("[data-appt]:visible")).toHaveCount(all);
+    const ends = await salon.locator("[data-appt]:visible").evaluateAll((list) => list.map((a) => a.getBoundingClientRect().bottom + scrollY));
+    expect(Math.max(...ends)).toBeLessThanOrEqual(paper(height));
+  }
+  // nothing to press on paper
+  await expect(salon.locator("button:visible:not([data-appt]), a:visible, input:visible")).toHaveCount(0);
+});

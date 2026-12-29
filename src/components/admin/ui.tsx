@@ -62,7 +62,7 @@ export function Sheet({ open, onClose, title, children, footer, wide }: { open: 
       onClose={onClose}
       onClick={(e) => e.target === ref.current && onClose()}
       className={cn(
-        "sheet m-0 max-h-none max-w-none bg-transparent p-0 text-fg backdrop:bg-scrim/45 backdrop:backdrop-blur-sm",
+        "sheet m-0 max-h-none print:hidden max-w-none bg-transparent p-0 text-fg backdrop:bg-scrim/45 backdrop:backdrop-blur-sm",
         "fixed inset-x-0 top-auto bottom-0 h-[92dvh] w-full lg:inset-y-0 lg:right-0 lg:left-auto lg:h-dvh",
         wide ? "lg:w-[40rem]" : "lg:w-[30rem]",
       )}
