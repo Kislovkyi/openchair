@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, ChevronLeft, ChevronRight, Columns3, List, MessageSquareText, Plus, Users } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, Columns3, List, MessageSquareText, Plus, Printer, Users } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/components/ui/cn";
 import { StaffAvatar } from "@/components/ui/staff-avatar";
@@ -16,6 +16,9 @@ import { StatusBadge } from "./ui";
  * week strip (swipe for the next week) → who (everyone or one person) →
  * the day as a list with free gaps, or as a timeline. Days switch instantly
  * (data comes from /api/admin/board, neighbours are prefetched).
+ *
+ * On paper it is always the timeline of whoever is chosen, on one sheet: only
+ * the length of a minute changes, see `--minute`.
  */
 
 export type CalendarView = "list" | "grid";
@@ -156,9 +159,9 @@ export function DayCalendar({
   const monthTitle = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "UTC" }).format(noon);
 
   return (
-    <div className="flex min-h-[calc(100dvh-4.5rem-env(safe-area-inset-bottom))] flex-col lg:h-dvh lg:min-h-0">
+    <div className="flex min-h-[calc(100dvh-4.5rem-env(safe-area-inset-bottom))] flex-col lg:h-dvh lg:min-h-0 print:block print:h-auto print:min-h-0 print:[page:day]">
       {/* ── Header: month, week strip, who ─────────────────────────── */}
-      <div className="sticky top-0 z-30 border-b border-fg/[0.07] bg-page/95 pt-[env(safe-area-inset-top)] backdrop-blur-xl">
+      <div className="sticky top-0 z-30 border-b border-fg/[0.07] bg-page/95 pt-[env(safe-area-inset-top)] backdrop-blur-xl print:hidden">
         <div className="flex items-center gap-2 px-4 pt-3 sm:px-6">
           <label className="relative -ml-2 flex min-w-0 cursor-pointer items-center gap-2 rounded-xl px-2 py-1.5 hover:bg-fg/[0.04]">
             <CalendarDays className="size-4 shrink-0 text-accent" aria-hidden />
@@ -198,6 +201,9 @@ export function DayCalendar({
                 <Columns3 className="size-4" />
               </button>
             </div>
+            <button type="button" onClick={() => window.print()} className="btn btn-ghost hidden size-10 min-h-0 rounded-full px-0 text-fg-muted lg:inline-flex" aria-label="Print the day" title="Print the day">
+              <Printer className="size-4" />
+            </button>
             <button type="button" onClick={newDraft} className="btn btn-primary hidden h-10 min-h-0 px-4 text-sm lg:inline-flex">
               <Plus className="size-4" /> Appointment
             </button>
@@ -227,22 +233,25 @@ export function DayCalendar({
       </div>
 
       {/* ── Day ──────────────────────────────────────────────────────── */}
-      <div className="flex items-baseline justify-between gap-3 px-4 pt-4 pb-2 sm:px-6">
-        <h1 className="font-display text-2xl capitalize">{dayTitle}</h1>
+      <div className="flex items-baseline justify-between gap-3 px-4 pt-4 pb-2 sm:px-6 print:p-0">
+        <h1 className="font-display text-2xl capitalize print:text-xl">
+          {dayTitle}
+          <span className="hidden print:inline"> {date.slice(0, 4)}</span>
+        </h1>
         <p className="shrink-0 text-sm text-fg-faint">
           {stale ? "…" : board.closed ? `Closed${board.closedLabel ? ` · ${board.closedLabel.en}` : ""}` : counted(count, "appointment")}
         </p>
       </div>
 
       {stale && (
-        <div className="flex flex-col gap-2 px-4 sm:px-6" aria-busy="true">
+        <div className="flex flex-col gap-2 px-4 sm:px-6 print:hidden" aria-busy="true">
           {[0, 1, 2, 3].map((i) => (
             <div key={i} className="h-[4.5rem] animate-pulse rounded-2xl bg-fg/[0.04]" />
           ))}
         </div>
       )}
 
-      <div className={cn("flex-1", (stale || view === "grid") && "hidden", view === null && "lg:hidden")}>
+      <div className={cn("flex-1 print:hidden", (stale || view === "grid") && "hidden", view === null && "lg:hidden")}>
         <Agenda
           board={board}
           columns={columns}
@@ -257,7 +266,7 @@ export function DayCalendar({
           onNew={newDraft}
         />
       </div>
-      <div className={cn("min-h-0 flex-1", (stale || view === "list") && "hidden", view === null && "max-lg:hidden")}>
+      <div className={cn("min-h-0 flex-1", (stale || view === "list") && "hidden", view === null && "max-lg:hidden", !stale && "print:block")}>
         <Timeline board={board} columns={columns} now={now} isToday={today === date} minutesOf={minutesOf} onOpen={setOpenId} onSlot={(staffId, time) => setDraft({ staffId, time })} />
       </div>
 
@@ -265,7 +274,7 @@ export function DayCalendar({
       <button
         type="button"
         onClick={newDraft}
-        className="btn btn-primary fixed right-4 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-30 size-14 rounded-full px-0 shadow-lg lg:hidden"
+        className="btn btn-primary fixed right-4 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-30 size-14 rounded-full px-0 shadow-lg lg:hidden print:hidden"
         aria-label="New appointment"
       >
         <Plus className="size-6" />
@@ -535,8 +544,7 @@ function Timeline({
   const tz = board.timezone;
   const startMin = timeToMinutes(board.gridFrom);
   const endMin = timeToMinutes(board.gridTo === "24:00" ? "23:59" : board.gridTo);
-  const height = (endMin - startMin) * PX_PER_MIN;
-  const top = (iso: string) => (minutesOf(iso) - startMin) * PX_PER_MIN;
+  const height = length(endMin - startMin);
   const hours = Array.from({ length: Math.ceil((endMin - startMin) / 60) + 1 }, (_, i) => startMin + i * 60).filter((m) => m <= endMin);
   const nowMin = now && isToday ? minutesOf(new Date(now).toISOString()) : null;
   const scroller = useRef<HTMLDivElement>(null);
@@ -559,13 +567,18 @@ function Timeline({
   };
 
   return (
-    <div ref={scroller} className="h-[calc(100dvh-17.5rem-env(safe-area-inset-bottom))] overflow-auto overscroll-contain lg:h-full">
-      <div className="relative flex w-max min-w-full">
-        <div className="sticky left-0 z-20 w-14 shrink-0 border-r border-fg/[0.07] bg-page">
-          <div className="sticky top-0 z-10 h-12 border-b border-fg/[0.07] bg-page" />
+    <div
+      ref={scroller}
+      // on paper a day is as high as the sheet leaves room for, and an appointment of a few minutes does not grow into the next one
+      className="h-[calc(100dvh-17.5rem-env(safe-area-inset-bottom))] overflow-auto overscroll-contain [--least:22px] [--minute:var(--minute-on-screen)] lg:h-full print:h-auto print:overflow-visible print:[--least:0px] print:[--minute:calc(170mm/var(--minutes))]"
+      style={{ "--minute-on-screen": `${PX_PER_MIN}px`, "--minutes": endMin - startMin } as React.CSSProperties}
+    >
+      <div className="relative flex w-max min-w-full print:w-full print:border-b print:border-fg/30">
+        <div className="sticky left-0 z-20 w-14 shrink-0 border-r border-fg/[0.07] bg-page print:static print:w-11 print:border-fg/30 print:bg-transparent">
+          <div className="sticky top-0 z-10 h-12 border-b border-fg/[0.07] bg-page print:static print:h-8 print:border-fg/30 print:bg-transparent" />
           <div className="relative" style={{ height }}>
             {hours.map((m) => (
-              <span key={m} className={cn("absolute right-2 text-[0.7rem] text-fg-faint tabular-nums", m === startMin ? "mt-1" : "-translate-y-1/2")} style={{ top: (m - startMin) * PX_PER_MIN }}>
+              <span key={m} className={cn("absolute right-2 text-[0.7rem] text-fg-faint tabular-nums", m === startMin ? "mt-1" : "-translate-y-1/2", m === endMin && "print:-translate-y-full")} style={{ top: length(m - startMin) }}>
                 {hhmm(m, "start")}
               </span>
             ))}
@@ -573,16 +586,18 @@ function Timeline({
         </div>
 
         {columns.map((m) => (
-          <div key={m.id} className={cn("border-r border-fg/[0.07]", columns.length === 1 ? "flex-1" : "flex-[1_0_11.5rem] sm:flex-[1_0_13rem]")}>
-            <div className="sticky top-0 z-10 flex h-12 items-center gap-2 border-b border-fg/[0.07] bg-page/95 px-3 backdrop-blur">
-              <StaffAvatar name={m.name} photoUrl={m.photoUrl} color={m.color} size={26} />
+          <div key={m.id} className={cn("border-r border-fg/[0.07] print:min-w-0 print:flex-1 print:border-fg/30", columns.length === 1 ? "flex-1" : "flex-[1_0_11.5rem] sm:flex-[1_0_13rem]")}>
+            <div className="sticky top-0 z-10 flex h-12 items-center gap-2 border-b border-fg/[0.07] bg-page/95 px-3 backdrop-blur print:static print:h-8 print:border-fg/30 print:bg-transparent print:px-2">
+              <span className="contents print:hidden">
+                <StaffAvatar name={m.name} photoUrl={m.photoUrl} color={m.color} size={26} />
+              </span>
               <span className="truncate text-sm font-semibold">{m.name}</span>
             </div>
             <div
-              className="relative cursor-copy"
+              className="relative cursor-copy print:[print-color-adjust:exact]"
               style={{
                 height,
-                backgroundImage: `repeating-linear-gradient(to bottom, rgba(16,38,46,0.11) 0 1px, transparent 1px ${60 * PX_PER_MIN}px), repeating-linear-gradient(to bottom, rgba(16,38,46,0.045) 0 1px, transparent 1px ${15 * PX_PER_MIN}px)`,
+                backgroundImage: `repeating-linear-gradient(to bottom, rgba(16,38,46,0.11) 0 1px, transparent 1px ${length(60)}), repeating-linear-gradient(to bottom, rgba(16,38,46,0.045) 0 1px, transparent 1px ${length(15)})`,
               }}
               onClick={(e) => clickColumn(m.id, e)}
             >
@@ -594,8 +609,8 @@ function Timeline({
                 return (
                   <div
                     key={a.id}
-                    className="pointer-events-none absolute inset-x-1 flex items-start justify-center rounded-lg border border-danger/30 bg-danger/10 pt-1 text-xs font-semibold text-danger"
-                    style={{ top: (from - startMin) * PX_PER_MIN, height: (to - from) * PX_PER_MIN }}
+                    className="pointer-events-none absolute inset-x-1 flex items-start justify-center rounded-lg border border-danger/30 bg-danger/10 pt-1 text-xs font-semibold text-danger print:border-0 print:bg-transparent"
+                    style={{ top: length(from - startMin), height: length(to - from) }}
                   >
                     {ABSENCE[a.kind] ?? "Away"}
                   </div>
@@ -604,14 +619,14 @@ function Timeline({
               {board.appointments
                 .filter((a) => a.staffId === m.id)
                 .map((a) => (
-                  <AppointmentBlock key={a.id} a={a} top={top(a.startsAt)} height={(minutesOf(a.endsAt) - minutesOf(a.startsAt)) * PX_PER_MIN} color={m.color} onOpen={() => onOpen(a.id)} tz={tz} />
+                  <AppointmentBlock key={a.id} a={a} from={minutesOf(a.startsAt) - startMin} minutes={minutesOf(a.endsAt) - minutesOf(a.startsAt)} color={m.color} onOpen={() => onOpen(a.id)} tz={tz} />
                 ))}
             </div>
           </div>
         ))}
 
         {nowMin !== null && nowMin >= startMin && nowMin <= endMin && (
-          <div className="pointer-events-none absolute right-0 left-14 z-10 h-0.5 bg-danger" style={{ top: 48 + (nowMin - startMin) * PX_PER_MIN }} />
+          <div className="pointer-events-none absolute right-0 left-14 z-10 h-0.5 bg-danger print:hidden" style={{ top: 48 + (nowMin - startMin) * PX_PER_MIN }} />
         )}
       </div>
     </div>
@@ -635,8 +650,8 @@ function OffHours({ windows, startMin, endMin, toMin }: { windows: { start: stri
           aria-hidden
           className="pointer-events-none absolute inset-x-0"
           style={{
-            top: (seg.from - startMin) * PX_PER_MIN,
-            height: (seg.to - seg.from) * PX_PER_MIN,
+            top: length(seg.from - startMin),
+            height: length(seg.to - seg.from),
             backgroundImage: "repeating-linear-gradient(135deg, rgba(16,38,46,0.05) 0 6px, transparent 6px 12px)",
             backgroundColor: "rgba(16,38,46,0.035)",
           }}
@@ -646,8 +661,8 @@ function OffHours({ windows, startMin, endMin, toMin }: { windows: { start: stri
   );
 }
 
-function AppointmentBlock({ a, top, height, color, onOpen, tz }: { a: BoardAppointment; top: number; height: number; color: string; onOpen: () => void; tz: string }) {
-  const compact = height < 52;
+function AppointmentBlock({ a, from, minutes, color, onOpen, tz }: { a: BoardAppointment; from: number; minutes: number; color: string; onOpen: () => void; tz: string }) {
+  const compact = minutes * PX_PER_MIN < 52;
   return (
     <button
       type="button"
@@ -657,25 +672,36 @@ function AppointmentBlock({ a, top, height, color, onOpen, tz }: { a: BoardAppoi
         "absolute inset-x-1 overflow-hidden rounded-lg px-2.5 text-left transition-shadow hover:z-10 hover:shadow-md",
         STATUS_STYLE[a.status],
         compact ? "flex items-center gap-2 py-0.5" : "flex flex-col items-start justify-start py-1.5",
+        // no ink for the background, and room to write below the text
+        "print:items-start print:justify-start print:rounded-sm print:border print:border-fg/40 print:bg-white! print:px-1.5 print:py-0 print:opacity-100",
+        a.status === "no_show" && "print:line-through",
       )}
       style={{
-        top,
-        height: Math.max(height, 22),
+        top: length(from),
+        height: `max(${length(minutes)}, var(--least))`,
         borderLeft: `4px solid ${color}`,
         ...((a.status === "confirmed" || a.status === "completed") && { background: `color-mix(in oklab, ${color} 18%, white)` }),
       }}
     >
-      <span className={cn("block max-w-full truncate text-[0.72rem] text-fg-muted tabular-nums", compact && "shrink-0")}>
-        {localTimeOf(new Date(a.startsAt), tz)}–{localTimeOf(new Date(a.endsAt), tz)}
+      {/* on paper this is running text, so that the services find room behind the name */}
+      <span className="contents print:block print:w-full print:text-[8.5pt] print:leading-[1.25]">
+        <span className={cn("block max-w-full truncate text-[0.72rem] text-fg-muted tabular-nums print:mr-0.5 print:inline print:text-[length:inherit]", compact && "shrink-0")}>
+          {localTimeOf(new Date(a.startsAt), tz)}–{localTimeOf(new Date(a.endsAt), tz)}
+        </span>{" "}
+        <span className="block max-w-full truncate text-sm leading-tight font-semibold print:mr-0.5 print:inline print:text-[length:inherit] print:whitespace-normal">
+          {a.status === "requested" && "? "}
+          {a.clientName}
+          {a.guestName ? ` (${a.guestName})` : ""}
+        </span>{" "}
+        <span className={cn("max-w-full truncate text-xs text-fg-muted print:inline print:text-[length:inherit] print:whitespace-normal", compact ? "hidden" : "block")}>{a.services.join(" + ")}</span>
       </span>
-      <span className="block max-w-full truncate text-sm leading-tight font-semibold">
-        {a.status === "requested" && "? "}
-        {a.clientName}
-        {a.guestName ? ` (${a.guestName})` : ""}
-      </span>
-      {!compact && <span className="block max-w-full truncate text-xs text-fg-muted">{a.services.join(" + ")}</span>}
     </button>
   );
+}
+
+/** How long some minutes are in the timeline. What a minute is differs between the screen and paper. */
+function length(minutes: number) {
+  return `calc(${minutes} * var(--minute))`;
 }
 
 /** Minutes since midnight → "HH:MM" ("end" shows 24:00 instead of 00:00). */
