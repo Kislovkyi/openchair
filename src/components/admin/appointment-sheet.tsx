@@ -353,9 +353,9 @@ export function AppointmentSheet({ id, onClose, catalog, onChanged }: { id: stri
 }
 
 const HISTORY: Record<string, string> = {
-  "appointment.created": "angelegt",
-  "appointment.moved": "verschoben",
-  "appointment.cancelled": "abgesagt",
+  "appointment.created": "Created",
+  "appointment.moved": "Moved",
+  "appointment.cancelled": "Cancelled",
   "appointment.status": "Status changed",
   "appointment.notes": "Note changed",
 };

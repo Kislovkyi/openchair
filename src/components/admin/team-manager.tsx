@@ -222,7 +222,7 @@ export function TeamManager({ members, today, canEditStaff }: { members: TeamMem
       <Sheet
         open={absence !== null}
         onClose={() => setAbsence(null)}
-        title={absence ? `Abwesenheit · ${absence.member.name}` : ""}
+        title={absence ? `Absence: ${absence.member.name}` : ""}
         footer={
           <button
             type="button"
@@ -300,7 +300,7 @@ function AffectedList({ list, onDone }: { list: AffectedAppointment[]; onDone: (
   const handle = (id: string, fn: () => Promise<{ ok: boolean; error?: string }>, label: string) =>
     startTransition(async () => {
       const res = await fn();
-      setState((s) => ({ ...s, [id]: res.ok ? label : `Fehler: ${res.error}` }));
+      setState((s) => ({ ...s, [id]: res.ok ? label : `Error: ${res.error}` }));
       onDone();
     });
 
@@ -358,7 +358,7 @@ function AffectedList({ list, onDone }: { list: AffectedAppointment[]; onDone: (
                   Cancel
                 </button>
                 {!a.hasEmail && a.phone && (
-                  <a href={whatsappUrl(a.phone, `Hallo ${a.clientName.split(" ")[0]}, ${message}`)} target="_blank" rel="noopener noreferrer" className="btn btn-ghost h-10 px-3 text-sm">
+                  <a href={whatsappUrl(a.phone, `Hi ${a.clientName.split(" ")[0]}, ${message}`)} target="_blank" rel="noopener noreferrer" className="btn btn-ghost h-10 px-3 text-sm">
                     <MessageCircle className="size-4" /> WhatsApp
                   </a>
                 )}
