@@ -116,7 +116,7 @@ export function ServicesManager({
                     <p className="truncate font-medium">{s.name.en}</p>
                     <p className="truncate text-xs text-fg-muted">
                       {formatDuration(s.durationMinutes, dict)} · {MODE[s.bookingMode]} · {s.staffIds.length} people
-                      {!s.isActive && " · ausgeblendet"}
+                      {!s.isActive && " · not in online booking"}
                     </p>
                     {s.pendingChange && (
                       <p className="mt-1 text-xs text-accent-strong">
@@ -199,10 +199,10 @@ export function ServicesManager({
                   </select>
                 </Field>
                 {editing.priceType !== "on_request" && (
-                  <Field label={editing.priceType === "range" ? "von (€)" : "Price (€)"}><input inputMode="decimal" value={editing.price} onChange={(e) => set("price", e.target.value)} className="input" /></Field>
+                  <Field label={editing.priceType === "range" ? "Price from (€)" : "Price (€)"}><input inputMode="decimal" value={editing.price} onChange={(e) => set("price", e.target.value)} className="input" /></Field>
                 )}
                 {editing.priceType === "range" && (
-                  <Field label="bis (€)"><input inputMode="decimal" value={editing.priceMax} onChange={(e) => set("priceMax", e.target.value)} className="input" /></Field>
+                  <Field label="Price up to (€)"><input inputMode="decimal" value={editing.priceMax} onChange={(e) => set("priceMax", e.target.value)} className="input" /></Field>
                 )}
               </div>
               {editing.id && (
