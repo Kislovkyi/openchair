@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/components/ui/cn";
 import { StaffAvatar } from "@/components/ui/staff-avatar";
 import { counted } from "@/lib/format";
-import { addDays, localDateOf, localTimeOf, timeToMinutes } from "@/lib/time/local";
+import { addDays, isoWeekday, localDateOf, localTimeOf, timeToMinutes } from "@/lib/time/local";
 import type { Board, BoardAppointment, WeekDay } from "@/server/admin/data";
 import { AppointmentSheet } from "./appointment-sheet";
 import { NewAppointmentSheet, type Catalog } from "./new-appointment";
@@ -317,7 +317,11 @@ function Chip({ active, onClick, count, muted, children }: { active: boolean; on
 function WeekStrip({ week, date, today, staffFilter, onPick }: { week: WeekDay[]; date: string; today: string | null; staffFilter: string; onPick: (d: string) => void }) {
   const touch = useRef<{ x: number; y: number } | null>(null);
   const shift = (days: number) => onPick(addDays(date, days));
-  const fmt = new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: "UTC" });
+  const short = new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: "UTC" });
+  const long = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+  // the days are known before their numbers are loaded
+  const weekday = isoWeekday(date) - 1;
+  const days = [0, 1, 2, 3, 4, 5, 6].map((i) => addDays(date, i - weekday));
   return (
     <div
       className="flex items-center gap-1 px-2 py-2 sm:px-4"
@@ -335,30 +339,32 @@ function WeekStrip({ week, date, today, staffFilter, onPick }: { week: WeekDay[]
         <ChevronLeft className="size-4" />
       </button>
       <div className="grid flex-1 grid-cols-7 gap-1">
-        {week.map((d) => {
-          const n = staffFilter === "all" ? d.total : (d.byStaff[staffFilter] ?? 0);
-          const selected = d.date === date;
-          const isToday = d.date === today;
+        {days.map((day) => {
+          const d = week.find((w) => w.date === day);
+          const n = d ? (staffFilter === "all" ? d.total : (d.byStaff[staffFilter] ?? 0)) : 0;
+          const selected = day === date;
+          const isToday = day === today;
+          const noon = new Date(`${day}T12:00:00Z`);
           return (
             <button
-              key={d.date}
+              key={day}
               type="button"
-              onClick={() => onPick(d.date)}
+              onClick={() => onPick(day)}
               aria-pressed={selected}
-              aria-label={`${d.date}${d.closed ? ", closed" : `, ${counted(n, "appointment")}`}`}
+              aria-label={`${long.format(noon)}${!d ? "" : d.closed ? ", closed" : `, ${counted(n, "appointment")}`}`}
               className={cn(
                 "flex flex-col items-center gap-0.5 rounded-2xl py-1.5 transition-colors",
                 selected ? "bg-accent text-on-accent" : "hover:bg-fg/[0.05]",
-                d.closed && !selected && "opacity-40",
+                d?.closed && !selected && "opacity-40",
               )}
             >
               <span className={cn("text-[0.65rem] font-semibold", selected ? "text-on-accent/75" : "text-fg-faint")}>
-                {fmt.format(new Date(`${d.date}T12:00:00Z`)).replace(".", "")}
+                {short.format(noon).replace(".", "")}
               </span>
               <span className={cn("flex size-7 items-center justify-center rounded-full text-base font-semibold tabular-nums", isToday && !selected && "text-accent-strong ring-1 ring-accent")}>
-                {Number(d.date.slice(8))}
+                {Number(day.slice(8))}
               </span>
-              <span className={cn("h-3 text-[0.65rem] leading-3 tabular-nums", selected ? "text-on-accent/75" : "text-fg-faint")}>{d.closed ? "–" : n || ""}</span>
+              <span className={cn("h-3 text-[0.65rem] leading-3 tabular-nums", selected ? "text-on-accent/75" : "text-fg-faint")}>{d?.closed ? "–" : n || ""}</span>
             </button>
           );
         })}
