@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { easterSunday, publicHolidays } from "./holidays";
 import { intersect, normalize, subtract } from "./intervals";
-import { addDays, isoWeekday, localDateOf, localTimeOf, zonedInstant } from "./local";
+import { addDays, isoWeekday, localDateOf, localTimeOf, minutesOnDay, zonedInstant } from "./local";
 
 const TZ = "Europe/Berlin";
 const d = (iso: string) => new Date(iso);
@@ -23,6 +23,15 @@ describe("local time", () => {
     const late = d("2026-12-07T23:30:00.000Z"); // already 00:30 on the 8th in Berlin
     expect(localDateOf(late, TZ)).toBe("2026-12-08");
     expect(localTimeOf(late, TZ)).toBe("00:30");
+  });
+
+  it("counts the minutes of a day up to midnight and not back to zero", () => {
+    const minutes = (date: string, time: string) => minutesOnDay(zonedInstant(date, time, TZ), "2026-12-31", TZ);
+    expect(minutes("2026-12-31", "00:00")).toBe(0);
+    expect(minutes("2026-12-31", "23:30")).toBe(1410);
+    expect(minutes("2027-01-01", "00:00")).toBe(1440);
+    expect(minutes("2027-01-01", "00:30")).toBe(1440); // only the part on this day
+    expect(minutes("2026-12-30", "22:00")).toBe(0);
   });
 
   it("computes ISO weekdays and adds days across month/year ends", () => {

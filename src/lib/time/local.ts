@@ -49,6 +49,16 @@ export function localTimeOf(instant: Date, timeZone: string): LocalTime {
   return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+/**
+ * Minutes since midnight on a day. What is before or after this day counts as its start or its end,
+ * so something until midnight ends after 1440 minutes and not after 0.
+ */
+export function minutesOnDay(instant: Date, date: LocalDate, timeZone: string): number {
+  const day = localDateOf(instant, timeZone);
+  if (day !== date) return day < date ? 0 : 24 * 60;
+  return timeToMinutes(localTimeOf(instant, timeZone));
+}
+
 /** ISO weekday (1 = Monday … 7 = Sunday). Independent of time zones. */
 export function isoWeekday(date: LocalDate): number {
   const { year, month, day } = parseLocalDate(date);

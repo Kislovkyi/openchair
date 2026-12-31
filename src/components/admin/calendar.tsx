@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } fro
 import { cn } from "@/components/ui/cn";
 import { StaffAvatar } from "@/components/ui/staff-avatar";
 import { counted } from "@/lib/format";
-import { addDays, isoWeekday, localDateOf, localTimeOf, timeToMinutes } from "@/lib/time/local";
+import { addDays, isoWeekday, localDateOf, localTimeOf, minutesOnDay, timeToMinutes } from "@/lib/time/local";
 import type { Board, BoardAppointment, WeekDay } from "@/server/admin/data";
 import { AppointmentSheet } from "./appointment-sheet";
 import { choiceFor, daysFor, rowFor, slotFor } from "./keyboard";
@@ -145,7 +145,7 @@ export function DayCalendar({
   }, [load]);
 
   const today = now ? localDateOf(new Date(now), tz) : null;
-  const minutesOf = useCallback((iso: string) => timeToMinutes(localTimeOf(new Date(iso), tz)), [tz]);
+  const minutesOf = useCallback((iso: string) => minutesOnDay(new Date(iso), board.date, tz), [board.date, tz]);
 
   const ordered = useMemo(() => [...board.staff].sort((a, b) => (a.id === myStaffId ? -1 : b.id === myStaffId ? 1 : 0)), [board.staff, myStaffId]);
   const columns = staffFilter === "all" ? ordered : ordered.filter((m) => m.id === staffFilter);
@@ -467,7 +467,7 @@ function Agenda({
     const busy = appointments.map((a) => [minutesOf(a.startsAt), minutesOf(a.endsAt)] as const).sort((x, y) => x[0] - y[0]);
     for (const w of single.windows) {
       let cursor = Math.max(minutesOf(w.start), nowMin !== null ? Math.ceil(nowMin / 15) * 15 : 0);
-      const end = minutesOf(w.end) || 24 * 60;
+      const end = minutesOf(w.end);
       for (const [s, e] of busy) {
         if (e <= cursor || s >= end) continue;
         if (s - cursor >= 15) rows.push({ kind: "gap", at: cursor, end: s, staffId: single.id });
@@ -502,7 +502,7 @@ function Agenda({
           <span className="font-semibold">{a.staff.name}</span>
           <span className="text-danger">{ABSENCE[a.kind] ?? "Away"}</span>
           <span className="ml-auto text-xs text-fg-faint tabular-nums">
-            {minutesOf(a.start) === 0 && minutesOf(a.end) === 0 ? "all day" : `${hhmm(minutesOf(a.start), "start")}–${hhmm(minutesOf(a.end), "end")}`}
+            {minutesOf(a.start) === 0 && minutesOf(a.end) === 24 * 60 ? "all day" : `${hhmm(minutesOf(a.start))}–${hhmm(minutesOf(a.end))}`}
           </span>
         </div>
       ))}
@@ -525,7 +525,7 @@ function Agenda({
           return (
             <div key="now" className="flex items-center gap-2 py-1 text-xs font-semibold text-danger" aria-label="Now">
               <span className="size-2 rounded-full bg-danger" />
-              {hhmm(r.at, "start")}
+              {hhmm(r.at)}
               <span className="h-px flex-1 bg-danger/60" />
             </div>
           );
@@ -537,12 +537,12 @@ function Agenda({
               type="button"
               data-key={`gap-${r.at}`}
               tabIndex={tabIndex(`gap-${r.at}`)}
-              onClick={() => onGap(r.staffId, hhmm(r.at, "start"))}
+              onClick={() => onGap(r.staffId, hhmm(r.at))}
               className="flex items-center gap-3 rounded-2xl border border-dashed border-fg/10 px-4 py-2.5 text-left text-sm text-fg-faint transition-colors hover:border-accent/40 hover:text-fg"
             >
-              <span className="w-12 shrink-0 tabular-nums">{hhmm(r.at, "start")}</span>
+              <span className="w-12 shrink-0 tabular-nums">{hhmm(r.at)}</span>
               <span>
-                Free until {hhmm(r.end, "end")} · {duration(r.end - r.at)}
+                Free until {hhmm(r.end)} · {duration(r.end - r.at)}
               </span>
               <Plus className="ml-auto size-4 text-accent" aria-hidden />
             </button>
@@ -550,8 +550,7 @@ function Agenda({
         }
         const a = r.a;
         const m = staffById.get(a.staffId);
-        const start = minutesOf(a.startsAt);
-        const end = minutesOf(a.endsAt);
+        const minutes = (Date.parse(a.endsAt) - Date.parse(a.startsAt)) / 60_000;
         const done = a.status === "completed" || a.status === "no_show";
         return (
           <button
@@ -568,8 +567,8 @@ function Agenda({
             )}
           >
             <span className="flex w-12 shrink-0 flex-col pt-0.5 tabular-nums">
-              <span className="font-semibold">{hhmm(start, "start")}</span>
-              <span className="text-xs text-fg-faint">{hhmm(end, "end")}</span>
+              <span className="font-semibold">{hhmm(r.at)}</span>
+              <span className="text-xs text-fg-faint">{localTimeOf(new Date(a.endsAt), board.timezone)}</span>
             </span>
             <span className="w-1 shrink-0 rounded-full" style={{ background: m?.color ?? "#888" }} aria-hidden />
             <span className="min-w-0 flex-1">
@@ -581,7 +580,7 @@ function Agenda({
                 {(a.customerNote || a.internalNote) && <MessageSquareText className="size-3.5 shrink-0 text-accent" aria-label="Note" />}
               </span>
               <span className="mt-0.5 block max-w-full truncate text-sm text-fg-muted">
-                {a.services.join(" + ")} · {duration(end - start)}
+                {a.services.join(" + ")} · {duration(minutes)}
               </span>
               {!single && m && (
                 <span className="mt-1.5 flex items-center gap-1.5 text-xs text-fg-faint">
@@ -617,7 +616,7 @@ function Timeline({
 }) {
   const tz = board.timezone;
   const startMin = timeToMinutes(board.gridFrom);
-  const endMin = timeToMinutes(board.gridTo === "24:00" ? "23:59" : board.gridTo);
+  const endMin = timeToMinutes(board.gridTo);
   const height = length(endMin - startMin);
   const hours = Array.from({ length: Math.ceil((endMin - startMin) / 60) + 1 }, (_, i) => startMin + i * 60).filter((m) => m <= endMin);
   const nowMin = now && isToday ? minutesOf(new Date(now).toISOString()) : null;
@@ -635,7 +634,7 @@ function Timeline({
   }, [board.date, focus, startMin]);
 
   const slots = columns.map((m) =>
-    board.appointments.filter((a) => a.staffId === m.id).map((a) => ({ id: a.id, start: minutesOf(a.startsAt), end: minutesOf(a.endsAt) || 24 * 60 })),
+    board.appointments.filter((a) => a.staffId === m.id).map((a) => ({ id: a.id, start: minutesOf(a.startsAt), end: minutesOf(a.endsAt) })),
   );
   const byTime = slots.flat().sort((a, b) => a.start - b.start);
   const { tabIndex, onFocus, focus: goToSlot } = useOneTabStop(
@@ -659,7 +658,7 @@ function Timeline({
   const clickColumn = (staffId: string, e: React.MouseEvent<HTMLDivElement>) => {
     if (e.target !== e.currentTarget) return;
     const minutes = Math.floor((startMin + e.nativeEvent.offsetY / PX_PER_MIN) / 15) * 15;
-    onSlot(staffId, hhmm(minutes, "start"));
+    onSlot(staffId, hhmm(minutes));
   };
 
   return (
@@ -677,7 +676,7 @@ function Timeline({
           <div className="relative" style={{ height }}>
             {hours.map((m) => (
               <span key={m} className={cn("absolute right-2 text-[0.7rem] text-fg-faint tabular-nums", m === startMin ? "mt-1" : "-translate-y-1/2", m === endMin && "print:-translate-y-full")} style={{ top: length(m - startMin) }}>
-                {hhmm(m, "start")}
+                {hhmm(m)}
               </span>
             ))}
           </div>
@@ -702,7 +701,7 @@ function Timeline({
               <OffHours windows={m.windows} startMin={startMin} endMin={endMin} toMin={minutesOf} />
               {m.absences.map((a) => {
                 const from = Math.max(startMin, minutesOf(a.start));
-                const to = Math.min(endMin, minutesOf(a.end) || 24 * 60);
+                const to = Math.min(endMin, minutesOf(a.end));
                 if (to <= from) return null; // before or after the hours that are shown
                 return (
                   <div
@@ -804,10 +803,9 @@ function length(minutes: number) {
   return `calc(${minutes} * var(--minute))`;
 }
 
-/** Minutes since midnight → "HH:MM" ("end" shows 24:00 instead of 00:00). */
-function hhmm(minutes: number, edge: "start" | "end") {
-  const m = edge === "end" && minutes === 0 ? 24 * 60 : minutes;
-  return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+/** Minutes since midnight → "HH:MM", up to 24:00. */
+function hhmm(minutes: number) {
+  return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
 }
 
 function duration(min: number) {
