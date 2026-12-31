@@ -41,6 +41,7 @@ It starts with an invented salon, four people and two weeks of history. Book som
 
 **For the team**
 - Day view per person or as a list, on the phone as well as at the front desk
+- Arrow keys for the days, the people and the appointments, [no mouse needed](demo/demo.spec.ts)
 - The day [on one sheet of paper](docs/images/print.png), with room to write
 - New appointments in a few taps, by phone, walk-in or message
 - Sick today? See who is affected, hand appointments over or cancel them with one message
