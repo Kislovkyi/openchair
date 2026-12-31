@@ -1,13 +1,14 @@
 "use client";
 
 import { CalendarDays, ChevronLeft, ChevronRight, Columns3, List, MessageSquareText, Plus, Printer, Users } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { cn } from "@/components/ui/cn";
 import { StaffAvatar } from "@/components/ui/staff-avatar";
 import { counted } from "@/lib/format";
 import { addDays, isoWeekday, localDateOf, localTimeOf, timeToMinutes } from "@/lib/time/local";
 import type { Board, BoardAppointment, WeekDay } from "@/server/admin/data";
 import { AppointmentSheet } from "./appointment-sheet";
+import { choiceFor, daysFor, rowFor, slotFor } from "./keyboard";
 import { NewAppointmentSheet, type Catalog } from "./new-appointment";
 import { StatusBadge } from "./ui";
 
@@ -16,6 +17,9 @@ import { StatusBadge } from "./ui";
  * week strip (swipe for the next week) → who (everyone or one person) →
  * the day as a list with free gaps, or as a timeline. Days switch instantly
  * (data comes from /api/admin/board, neighbours are prefetched).
+ *
+ * With the keyboard the week, the people and the appointments are one tab stop
+ * each, and the arrow keys move inside of them, see keyboard.ts.
  *
  * On paper it is always the timeline of whoever is chosen, on one sheet: only
  * the length of a minute changes, see `--minute`.
@@ -74,6 +78,7 @@ export function DayCalendar({
   const tz = board.timezone;
   const cache = useRef(new Map<string, { board: Board; week: WeekDay[] }>());
   const current = useRef(date);
+  const pending = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   const fetchDay = useCallback(async (d: string) => {
     const res = await fetch(`/api/admin/board?d=${d}`, { cache: "no-store" });
@@ -102,7 +107,8 @@ export function DayCalendar({
   );
 
   const goTo = useCallback(
-    (d: string) => {
+    // a key that is held down passes 30 days in a second, only the last one has to be asked for
+    (d: string, wait = 0) => {
       current.current = d;
       setDate(d);
       const hit = cache.current.get(d);
@@ -111,9 +117,14 @@ export function DayCalendar({
         setWeek(hit.week);
       }
       window.history.replaceState(null, "", `/admin?d=${d}`);
-      void load(d);
-      // warm the neighbours so the next tap or swipe feels instant
-      for (const n of [addDays(d, -1), addDays(d, 1)]) if (!cache.current.has(n)) fetchDay(n).catch(() => {});
+      const ask = () => {
+        void load(d);
+        // warm the neighbours so the next tap or swipe feels instant
+        for (const n of [addDays(d, -1), addDays(d, 1)]) if (!cache.current.has(n)) fetchDay(n).catch(() => {});
+      };
+      clearTimeout(pending.current);
+      if (wait) pending.current = setTimeout(ask, wait);
+      else ask();
     },
     [fetchDay, load],
   );
@@ -151,6 +162,14 @@ export function DayCalendar({
     if (next.staff !== undefined) setStaffFilter(next.staff ?? "all");
     if (next.view !== undefined) setView(next.view);
     savePref(p);
+  };
+  const who = ["all", ...ordered.map((m) => m.id)];
+  const chooseByKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const next = choiceFor(e, who.indexOf(staffFilter), who.length);
+    if (next === null) return;
+    e.preventDefault();
+    choose({ staff: who[next] });
+    focusOn(e.currentTarget.querySelectorAll<HTMLElement>("[role=radio]")[next]);
   };
   const newDraft = () => setDraft({ staffId: single?.id ?? null, time: null });
 
@@ -216,7 +235,7 @@ export function DayCalendar({
         <div aria-hidden className={cn("pointer-events-none absolute inset-x-0 bottom-0 h-0.5 overflow-hidden transition-opacity", loading ? "opacity-100" : "opacity-0")}>
           <div className="h-full w-1/3 animate-[loading-bar_1.1s_ease-in-out_infinite] bg-accent" />
         </div>
-        <div className="no-scrollbar flex gap-2 overflow-x-auto px-4 pt-1 pb-3 sm:px-6" role="radiogroup" aria-label="Who">
+        <div className="no-scrollbar flex gap-2 overflow-x-auto px-4 pt-1 pb-3 sm:px-6" role="radiogroup" aria-label="Who" onKeyDown={chooseByKey}>
           <Chip active={staffFilter === "all"} onClick={() => choose({ staff: "all" })} count={board.appointments.filter((a) => a.status !== "no_show").length}>
             <span className="flex size-7 items-center justify-center rounded-full bg-fg/[0.06]">
               <Users className="size-3.5" aria-hidden />
@@ -301,6 +320,7 @@ function Chip({ active, onClick, count, muted, children }: { active: boolean; on
       type="button"
       role="radio"
       aria-checked={active}
+      tabIndex={active ? 0 : -1}
       onClick={onClick}
       className={cn(
         "flex h-10 shrink-0 items-center gap-2 rounded-full border py-1 pr-3 pl-1 text-sm font-semibold transition-colors",
@@ -314,7 +334,7 @@ function Chip({ active, onClick, count, muted, children }: { active: boolean; on
   );
 }
 
-function WeekStrip({ week, date, today, staffFilter, onPick }: { week: WeekDay[]; date: string; today: string | null; staffFilter: string; onPick: (d: string) => void }) {
+function WeekStrip({ week, date, today, staffFilter, onPick }: { week: WeekDay[]; date: string; today: string | null; staffFilter: string; onPick: (d: string, wait?: number) => void }) {
   const touch = useRef<{ x: number; y: number } | null>(null);
   const shift = (days: number) => onPick(addDays(date, days));
   const short = new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: "UTC" });
@@ -322,6 +342,14 @@ function WeekStrip({ week, date, today, staffFilter, onPick }: { week: WeekDay[]
   // the days are known before their numbers are loaded
   const weekday = isoWeekday(date) - 1;
   const days = [0, 1, 2, 3, 4, 5, 6].map((i) => addDays(date, i - weekday));
+  const goByKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const by = daysFor(e, weekday);
+    if (by === null) return;
+    e.preventDefault();
+    if (by === 0) return;
+    onPick(addDays(date, by), 150);
+    (e.currentTarget.children[(weekday + by + 7) % 7] as HTMLElement).focus();
+  };
   return (
     <div
       className="flex items-center gap-1 px-2 py-2 sm:px-4"
@@ -338,8 +366,8 @@ function WeekStrip({ week, date, today, staffFilter, onPick }: { week: WeekDay[]
       <button type="button" onClick={() => shift(-7)} className="flex size-9 shrink-0 items-center justify-center rounded-full text-fg-faint hover:bg-fg/[0.05]" aria-label="Previous week">
         <ChevronLeft className="size-4" />
       </button>
-      <div className="grid flex-1 grid-cols-7 gap-1">
-        {days.map((day) => {
+      <div className="grid flex-1 grid-cols-7 gap-1" role="radiogroup" aria-label="Day" onKeyDown={goByKey}>
+        {days.map((day, i) => {
           const d = week.find((w) => w.date === day);
           const n = d ? (staffFilter === "all" ? d.total : (d.byStaff[staffFilter] ?? 0)) : 0;
           const selected = day === date;
@@ -347,10 +375,12 @@ function WeekStrip({ week, date, today, staffFilter, onPick }: { week: WeekDay[]
           const noon = new Date(`${day}T12:00:00Z`);
           return (
             <button
-              key={day}
+              key={i} // the focus stays where it is when the week changes
               type="button"
+              role="radio"
               onClick={() => onPick(day)}
-              aria-pressed={selected}
+              aria-checked={selected}
+              tabIndex={selected ? 0 : -1}
               aria-label={`${long.format(noon)}${!d ? "" : d.closed ? ", closed" : `, ${counted(n, "appointment")}`}`}
               className={cn(
                 "flex flex-col items-center gap-0.5 rounded-2xl py-1.5 transition-colors",
@@ -375,6 +405,28 @@ function WeekStrip({ week, date, today, staffFilter, onPick }: { week: WeekDay[]
     </div>
   );
 }
+
+/**
+ * Many things and one tab stop: the one that had the focus last, or `first`. The arrow keys go to
+ * the others, which are found by their `data-key`.
+ */
+function useOneTabStop(box: RefObject<HTMLElement | null>, keys: string[], first: string | undefined) {
+  const [last, setLast] = useState<string | null>(null);
+  const stop = last !== null && keys.includes(last) ? last : first;
+  return {
+    tabIndex: (key: string) => (key === stop ? 0 : -1),
+    onFocus: (e: React.FocusEvent) => setLast(keyOf(e) ?? last),
+    focus: (key: string) => focusOn(box.current?.querySelector<HTMLElement>(`[data-key="${key}"]`)),
+  };
+}
+
+/** The focus alone does not scroll to something that is already half visible. */
+function focusOn(element: HTMLElement | null | undefined) {
+  element?.focus({ preventScroll: true });
+  element?.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+
+const keyOf = (e: React.SyntheticEvent) => (e.target as HTMLElement).closest<HTMLElement>("[data-key]")?.dataset.key;
 
 type AgendaRow =
   | { kind: "appt"; at: number; a: BoardAppointment }
@@ -430,8 +482,20 @@ function Agenda({
   const absences = columns.flatMap((m) => m.absences.map((a) => ({ ...a, staff: m })));
   const hasContent = rows.some((r) => r.kind !== "now");
 
+  const box = useRef<HTMLDivElement>(null);
+  const stops = rows.flatMap((r) => (r.kind === "now" ? [] : [{ key: r.kind === "gap" ? `gap-${r.at}` : r.a.id, end: r.kind === "gap" ? r.end : minutesOf(r.a.endsAt) }]));
+  const keys = stops.map((s) => s.key);
+  const { tabIndex, onFocus, focus } = useOneTabStop(box, keys, (stops.find((s) => nowMin !== null && s.end > nowMin) ?? stops[0])?.key);
+  const goByKey = (e: React.KeyboardEvent) => {
+    const next = rowFor(e, keys.indexOf(keyOf(e) ?? ""), keys.length);
+    if (next === null) return;
+    e.preventDefault();
+    focus(keys[next]);
+  };
+
   return (
-    <div className="flex flex-col gap-2 px-4 pb-28 sm:px-6 lg:pb-8">
+    // the margins keep a focused row clear of the header above and the bar below
+    <div ref={box} onFocus={onFocus} onKeyDown={goByKey} className="flex flex-col gap-2 px-4 pb-28 sm:px-6 lg:pb-8 [&_[data-key]]:scroll-mt-56 [&_[data-key]]:scroll-mb-36 lg:[&_[data-key]]:scroll-mb-4">
       {absences.map((a) => (
         <div key={a.id} className="flex items-center gap-3 rounded-2xl border border-danger/25 bg-danger/[0.07] px-4 py-3 text-sm">
           <StaffAvatar name={a.staff.name} photoUrl={a.staff.photoUrl} color={a.staff.color} size={28} />
@@ -471,6 +535,8 @@ function Agenda({
             <button
               key={`gap-${r.at}`}
               type="button"
+              data-key={`gap-${r.at}`}
+              tabIndex={tabIndex(`gap-${r.at}`)}
               onClick={() => onGap(r.staffId, hhmm(r.at, "start"))}
               className="flex items-center gap-3 rounded-2xl border border-dashed border-fg/10 px-4 py-2.5 text-left text-sm text-fg-faint transition-colors hover:border-accent/40 hover:text-fg"
             >
@@ -492,6 +558,8 @@ function Agenda({
             key={a.id}
             type="button"
             data-appt
+            data-key={a.id}
+            tabIndex={tabIndex(a.id)}
             onClick={() => onOpen(a.id)}
             className={cn(
               "flex items-stretch gap-3 rounded-2xl border border-fg/[0.08] bg-panel/80 p-3 pr-4 text-left transition-colors hover:border-fg/20 active:scale-[0.99]",
@@ -566,6 +634,28 @@ function Timeline({
     el.scrollTop = Math.max(0, (focus - startMin - 45) * PX_PER_MIN);
   }, [board.date, focus, startMin]);
 
+  const slots = columns.map((m) =>
+    board.appointments.filter((a) => a.staffId === m.id).map((a) => ({ id: a.id, start: minutesOf(a.startsAt), end: minutesOf(a.endsAt) || 24 * 60 })),
+  );
+  const byTime = slots.flat().sort((a, b) => a.start - b.start);
+  const { tabIndex, onFocus, focus: goToSlot } = useOneTabStop(
+    scroller,
+    byTime.map((s) => s.id),
+    (byTime.find((s) => nowMin !== null && s.end > nowMin) ?? byTime[0])?.id,
+  );
+  // the time of day that left and right hold on to, see slotFor
+  const held = useRef<{ id: string; at: number } | null>(null);
+  const goByKey = (e: React.KeyboardEvent) => {
+    const from = byTime.find((s) => s.id === keyOf(e));
+    if (!from) return;
+    const at = held.current?.id === from.id ? held.current.at : from.start;
+    const next = slotFor(e, slots, from.id, at);
+    if (!next) return;
+    e.preventDefault();
+    held.current = e.key === "ArrowLeft" || e.key === "ArrowRight" ? { id: next, at } : null;
+    goToSlot(next);
+  };
+
   const clickColumn = (staffId: string, e: React.MouseEvent<HTMLDivElement>) => {
     if (e.target !== e.currentTarget) return;
     const minutes = Math.floor((startMin + e.nativeEvent.offsetY / PX_PER_MIN) / 15) * 15;
@@ -575,8 +665,10 @@ function Timeline({
   return (
     <div
       ref={scroller}
+      onFocus={onFocus}
+      onKeyDown={goByKey}
       // on paper a day is as high as the sheet leaves room for, and an appointment of a few minutes does not grow into the next one
-      className="h-[calc(100dvh-17.5rem-env(safe-area-inset-bottom))] overflow-auto overscroll-contain [--least:22px] [--minute:var(--minute-on-screen)] lg:h-full print:h-auto print:overflow-visible print:[--least:0px] print:[--minute:calc(170mm/var(--minutes))]"
+      className="h-[calc(100dvh-17.5rem-env(safe-area-inset-bottom))] scroll-pt-14 scroll-pr-2 scroll-pb-2 scroll-pl-16 overflow-auto overscroll-contain [--least:22px] [--minute:var(--minute-on-screen)] lg:h-full print:h-auto print:overflow-visible print:[--least:0px] print:[--minute:calc(170mm/var(--minutes))]"
       style={{ "--minute-on-screen": `${PX_PER_MIN}px`, "--minutes": endMin - startMin } as React.CSSProperties}
     >
       <div className="relative flex w-max min-w-full print:w-full print:border-b print:border-fg/30">
@@ -592,7 +684,7 @@ function Timeline({
         </div>
 
         {columns.map((m) => (
-          <div key={m.id} className={cn("border-r border-fg/[0.07] print:min-w-0 print:flex-1 print:border-fg/30", columns.length === 1 ? "flex-1" : "flex-[1_0_11.5rem] sm:flex-[1_0_13rem]")}>
+          <div key={m.id} role="group" aria-label={m.name} className={cn("border-r border-fg/[0.07] print:min-w-0 print:flex-1 print:border-fg/30", columns.length === 1 ? "flex-1" : "flex-[1_0_11.5rem] sm:flex-[1_0_13rem]")}>
             <div className="sticky top-0 z-10 flex h-12 items-center gap-2 border-b border-fg/[0.07] bg-page/95 px-3 backdrop-blur print:static print:h-8 print:border-fg/30 print:bg-transparent print:px-2">
               <span className="contents print:hidden">
                 <StaffAvatar name={m.name} photoUrl={m.photoUrl} color={m.color} size={26} />
@@ -625,7 +717,7 @@ function Timeline({
               {board.appointments
                 .filter((a) => a.staffId === m.id)
                 .map((a) => (
-                  <AppointmentBlock key={a.id} a={a} from={minutesOf(a.startsAt) - startMin} minutes={minutesOf(a.endsAt) - minutesOf(a.startsAt)} color={m.color} onOpen={() => onOpen(a.id)} tz={tz} />
+                  <AppointmentBlock key={a.id} a={a} from={minutesOf(a.startsAt) - startMin} minutes={minutesOf(a.endsAt) - minutesOf(a.startsAt)} color={m.color} tabIndex={tabIndex(a.id)} onOpen={() => onOpen(a.id)} tz={tz} />
                 ))}
             </div>
           </div>
@@ -667,15 +759,17 @@ function OffHours({ windows, startMin, endMin, toMin }: { windows: { start: stri
   );
 }
 
-function AppointmentBlock({ a, from, minutes, color, onOpen, tz }: { a: BoardAppointment; from: number; minutes: number; color: string; onOpen: () => void; tz: string }) {
+function AppointmentBlock({ a, from, minutes, color, tabIndex, onOpen, tz }: { a: BoardAppointment; from: number; minutes: number; color: string; tabIndex: number; onOpen: () => void; tz: string }) {
   const compact = minutes * PX_PER_MIN < 52;
   return (
     <button
       type="button"
       data-appt
+      data-key={a.id}
+      tabIndex={tabIndex}
       onClick={onOpen}
       className={cn(
-        "absolute inset-x-1 overflow-hidden rounded-lg px-2.5 text-left transition-shadow hover:z-10 hover:shadow-md",
+        "absolute inset-x-1 overflow-hidden rounded-lg px-2.5 text-left transition-shadow hover:z-10 hover:shadow-md focus-visible:z-[5] max-lg:scroll-mb-36",
         STATUS_STYLE[a.status],
         compact ? "flex items-center gap-2 py-0.5" : "flex flex-col items-start justify-start py-1.5",
         // no ink for the background, and room to write below the text

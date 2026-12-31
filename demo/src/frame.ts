@@ -21,12 +21,15 @@ window.fetch = async (input) => {
 window.history.replaceState = () => {};
 Object.defineProperty(document, "cookie", { get: () => "", set: () => {} });
 
-// Focus and scrolling inside a frame must not move the page around it.
+// Focus and scrolling inside a frame must not move the page around it. The exception is somebody who
+// goes through the calendar with the arrow keys and has to see where they are.
 const focus = HTMLElement.prototype.focus;
 HTMLElement.prototype.focus = function () {
   focus.call(this, { preventScroll: true });
 };
-Element.prototype.scrollIntoView = function () {
+const scrollIntoView = Element.prototype.scrollIntoView;
+Element.prototype.scrollIntoView = function (options) {
+  if (this.matches("[data-key]")) return scrollIntoView.call(this, options);
   let box = this.parentElement;
   while (box && box.scrollWidth <= box.clientWidth) box = box.parentElement;
   if (!box || box === document.documentElement || box === document.body) return;

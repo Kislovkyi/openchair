@@ -71,3 +71,65 @@ test("the day fits on one sheet of paper", async ({ page }) => {
   // nothing to press on paper
   await expect(salon.locator("button:visible:not([data-appt]), a:visible, input:visible")).toHaveCount(0);
 });
+
+test("the calendar works without a mouse", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#race")).toBeEnabled({ timeout: 60_000 });
+  const salon = page.frameLocator("#salon iframe");
+  const focused = salon.locator(":focus");
+  const day = salon.getByRole("radiogroup", { name: "Day" }).getByRole("radio", { checked: true });
+  const title = salon.getByRole("heading", { level: 1 });
+  const start = await title.innerText();
+
+  // days: the focus is always on the one that is shown, also in the next week
+  await day.focus();
+  await page.keyboard.press("End");
+  await expect(day).toHaveAccessibleName(/^Sunday/);
+  await page.keyboard.press("ArrowRight");
+  await expect(day).toHaveAccessibleName(/^Monday/);
+  await expect(day).toBeFocused();
+  await page.keyboard.press("PageUp");
+  await page.keyboard.press("Home");
+  while ((await title.innerText()) !== start) await page.keyboard.press("ArrowRight");
+  await expect(day).toBeFocused();
+  await expect(salon.locator("[data-appt]:visible").first()).toBeVisible();
+
+  // the next week, the people, the appointments: one stop each
+  await page.keyboard.press("Tab");
+  await expect(focused).toHaveAccessibleName("Next week");
+  await page.keyboard.press("Tab");
+  await expect(focused).toHaveAccessibleName(/^Everyone/);
+  await page.keyboard.press("ArrowRight");
+  await expect(focused).not.toHaveAccessibleName(/^Everyone/);
+  await expect(focused).toBeChecked(); // the arrow has chosen this person
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("Tab");
+  await expect(focused).toHaveAttribute("data-appt");
+
+  // every appointment can be reached: down the day of each person, from left to right
+  const all = await salon.locator("[data-appt]:visible").count();
+  const seen = new Set<string>();
+  for (let i = 0; i < 5; i++) await page.keyboard.press("ArrowLeft");
+  for (let person = 0; person < 5; person++) {
+    await page.keyboard.press("Home");
+    await expect(focused).toBeInViewport({ ratio: 0.99 });
+    for (let i = 0; i < all; i++) {
+      seen.add((await focused.getAttribute("data-key"))!);
+      await page.keyboard.press("ArrowDown");
+    }
+    await expect(focused).toBeInViewport({ ratio: 0.99 });
+    await page.keyboard.press("ArrowRight");
+  }
+  expect(seen.size).toBe(all);
+
+  // Enter opens it, Escape goes back to it
+  const here = await focused.getAttribute("data-key");
+  await page.keyboard.press("Enter");
+  await expect(salon.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(salon.getByRole("dialog")).toHaveCount(0);
+  await expect(focused).toHaveAttribute("data-key", here!);
+
+  await page.keyboard.press("Tab");
+  await expect(salon.locator("[data-appt]:focus")).toHaveCount(0);
+});
