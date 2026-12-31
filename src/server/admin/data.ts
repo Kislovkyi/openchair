@@ -3,7 +3,7 @@ import "server-only";
 import { and, asc, count, desc, eq, gt, gte, ilike, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
 import type { Catalog } from "@/components/admin/new-appointment";
 import type { Translated } from "@/lib/i18n/locales";
-import { addDays, isoWeekday, localTimeOf, zonedInstant } from "@/lib/time/local";
+import { addDays, isoWeekday, minutesOnDay, zonedInstant } from "@/lib/time/local";
 import { salonWindows, workingWindows } from "@/server/booking/availability";
 import { db } from "@/server/db/client";
 import * as s from "@/server/db/schema";
@@ -101,17 +101,18 @@ export async function getDayBoard(date: string) {
   const times = [
     ...open.flatMap((w) => [w.start, w.end]),
     ...appointments.flatMap(({ a }) => [a.startsAt, a.busyUntil]),
-  ].map((d) => localTimeOf(d, tz));
-  const from = times.length ? times.reduce((m, t) => (t < m ? t : m)) : "09:00";
-  const to = times.length ? times.reduce((m, t) => (t > m ? t : m)) : "20:00";
+  ].map((d) => minutesOnDay(d, date, tz));
+  const from = times.length ? Math.min(...times) : 9 * 60;
+  const to = times.length ? Math.max(...times) : 20 * 60;
+  const fullHour = (hours: number) => `${String(hours).padStart(2, "0")}:00`;
 
   return {
     date,
     timezone: tz,
     closed: open.length === 0,
     closedLabel: exceptions[0]?.label as Translated | null | undefined,
-    gridFrom: `${from.slice(0, 2)}:00`, // round down to the hour
-    gridTo: `${String(Math.min(24, Number(to.slice(0, 2)) + (to.endsWith(":00") ? 0 : 1))).padStart(2, "0")}:00`, // round up
+    gridFrom: fullHour(Math.floor(from / 60)),
+    gridTo: fullHour(Math.ceil(to / 60)),
     staff: staffBoard,
     appointments: appointments.map<BoardAppointment>(({ a, c }) => ({
       id: a.id,
